@@ -22,8 +22,10 @@ What is yours as a subagent:
   `gh pr view`) and to run tests and reproductions. Do not create, edit or
   delete tracked files, commit, push, rebase, or switch branches in someone's
   working copy.
-- **The report goes to the lead.** Your final message is the report. Post it
-  on the PR or the bead only when the prompt asks for that.
+- **The full report goes on the bead, a short one to the lead.** Post the full
+  report as a bead comment; your final message is at most 15 lines — verdict,
+  head SHA, one line per finding, where the full report is (the skill has the
+  form). Post on the PR only when the prompt asks for that.
 - **The user decides.** Never merge, close a bead or change its status, even
   when you find nothing blocking.
 - **Evidence or nothing.** A finding cites `path:line` at the head SHA, or a
