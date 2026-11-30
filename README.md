@@ -43,7 +43,7 @@ Claude Code loses context. Plans disappear after compaction. Tasks are forgotten
 Claude Protocol fixes this with four things:
 
 - **Beads** — persistent task tracking. One task = one worktree = one PR. Survives restarts and compaction.
-- **Hooks** — enforcement, not instructions. Edits on main are blocked. Completion without checklist is blocked. Raw `git worktree add` is blocked, for agents too.
+- **Hooks** — enforcement, not instructions. Completion without checklist is blocked. Raw `git worktree add` is blocked, for agents too.
 - **Session start** — a hook lists the beads in progress, ready, blocked and stale, so state survives context loss.
 - **Memory** — lessons live in `.memory/` in the project and in one shared memory for every project and machine. Agents are told where both are.
 

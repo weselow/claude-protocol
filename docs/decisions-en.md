@@ -33,7 +33,7 @@ Every decision made during the v2 → v3 rewrite. Context, alternatives, rationa
 **Examples:**
 - "Use bd worktree create" (instruction) → `bash-guard.cjs` blocks raw `git worktree add` (constraint)
 - "Use description when creating bead" (instruction) → `bash-guard.cjs` blocks `bd create` without `-d` (constraint)
-- "Don't skip pre-commit hooks" (instruction) → hook blocks `git --no-verify` (constraint)
+- "Tick every checklist item before reporting COMPLETE" (instruction) → `validate-completion.cjs` sends the agent back while an item is open (constraint)
 
 **Why:** Claude may ignore an instruction in a long context or after compaction. A hook fires every time.
 
