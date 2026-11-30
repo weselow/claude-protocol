@@ -8,23 +8,28 @@ a hook hands it to the agent at start, or AGENTS.md sends the agent here.
 ## Task Start
 
 1. Take BEAD_ID from the dispatch prompt. It gives a worktree path and that
-   worktree exists — work in it and skip step 2; otherwise create it.
-2. `git fetch origin`, then create the worktree with bd, never raw git (see Banned):
+   worktree exists — work in it and skip creating one in step 3.
+2. Always, a given worktree too — fetch and find the fresh main branch:
+   ```bash
+   git fetch origin
+   git symbolic-ref --short refs/remotes/origin/HEAD
+   ```
+   It prints the base whole, such as `origin/main`: put it as is where
+   `<base>` stands below. No answer — `origin/main` or `origin/master`.
+3. No worktree given — create it with bd, never raw git (see Banned):
    ```bash
    bd worktree create .worktrees/bd-{BEAD_ID} --branch bd-{BEAD_ID}
    cd .worktrees/bd-{BEAD_ID}
-   git rebase origin/<main>
    ```
-   `<main>` is the project's main branch: `git symbolic-ref --short refs/remotes/origin/HEAD`
-   names it; no answer — `main` or `master`.
-   The rebase starts the work from the fresh main branch, not from whatever the main
-   checkout holds. The worktree shares the main repo's database — labels like
-   `none` or `local (no redirect)` are cosmetic, not breakage.
-3. In the fresh worktree install the dependencies and run the code generation,
+   Then, in a new or a given worktree, `git rebase <base>`: the work starts
+   from the fresh main branch, not from whatever the main checkout holds. The
+   worktree shares the main repo's database — labels like `none` or
+   `local (no redirect)` are cosmetic, not breakage.
+4. In the fresh worktree install the dependencies and run the code generation,
    if the project has any — a new folder has neither
-4. `bd update {BEAD_ID} --status in_progress` — and the parent epic too, if it
+5. `bd update {BEAD_ID} --status in_progress` — and the parent epic too, if it
    is still `open`
-5. Read the context you were given: `bd show {BEAD_ID}` and `bd comments {BEAD_ID}`
+6. Read the context you were given: `bd show {BEAD_ID}` and `bd comments {BEAD_ID}`
 
 ## During Implementation
 
@@ -44,7 +49,9 @@ All of it, in order:
 
 1. **Self-verify:** re-read the description with `bd show {BEAD_ID}` and check
    every requirement in it. Something missing — implement it now, do not skip.
-2. **Worklog**, if the project has `docs/worklog/`: append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
+2. **Worklog**, if the project has `docs/worklog/` or the rule
+   `.claude/rules/pre-code-workflow.md` (create the folder with the first
+   entry): append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
    what was done, why this way, what to check first when it breaks, what was
    deliberately left alone. One file per task. Progress belongs in the bead's
    comments and a lesson in memory, not here. The repository may be public: no

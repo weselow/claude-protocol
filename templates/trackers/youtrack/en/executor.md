@@ -9,21 +9,27 @@ Every call below is a tool of the YouTrack MCP server (`mcp__youtrack__*`).
 ## Task Start
 
 1. Take the issue ID (`{YOUTRACK_PROJECT}-123`) from the dispatch prompt. It
-   gives a worktree path and that worktree exists — work in it and skip step 2;
-   otherwise create it.
-2. Create the worktree from the fresh main branch:
+   gives a worktree path and that worktree exists — work in it and skip
+   creating one in step 3.
+2. Always, a given worktree too — fetch and find the fresh main branch:
    ```bash
    git fetch origin
-   git worktree add .worktrees/{ID} -b {ID} origin/<main>
+   git symbolic-ref --short refs/remotes/origin/HEAD
+   ```
+   It prints the base whole, such as `origin/main`: put it as is where
+   `<base>` stands below. No answer — `origin/main` or `origin/master`.
+3. No worktree given — create it from the base:
+   ```bash
+   git worktree add .worktrees/{ID} -b {ID} <base>
    cd .worktrees/{ID}
    ```
-   `<main>` is the project's main branch: `git symbolic-ref --short refs/remotes/origin/HEAD`
-   names it; no answer — `main` or `master`.
-3. In the fresh worktree install the dependencies and run the code generation,
+   A given worktree — run `git rebase <base>` in it instead: the work starts
+   from the fresh main branch, not from whatever the main checkout holds.
+4. In the fresh worktree install the dependencies and run the code generation,
    if the project has any — a new folder has neither
-4. `update_issue` with `customFields: {"State": "In Progress"}` — and the
+5. `update_issue` with `customFields: {"State": "In Progress"}` — and the
    parent epic too, if it is still `Open`
-5. Read the context you were given: `get_issue` with the ID. Its answer already
+6. Read the context you were given: `get_issue` with the ID. Its answer already
    holds the recent comments (raise `recentCommentsCount` for a long thread);
    `get_issue_comments` is not needed.
 
@@ -42,7 +48,9 @@ All of it, in order:
 
 1. **Self-verify:** re-read the description with `get_issue` and check every
    requirement in it. Something missing — implement it now, do not skip.
-2. **Worklog**, if the project has `docs/worklog/`: append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
+2. **Worklog**, if the project has `docs/worklog/` or the rule
+   `.claude/rules/pre-code-workflow.md` (create the folder with the first
+   entry): append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
    what was done, why this way, what to check first when it breaks, what was
    deliberately left alone. One file per task. Progress belongs in the issue's
    comments and a lesson in memory, not here. The repository may be public: no
