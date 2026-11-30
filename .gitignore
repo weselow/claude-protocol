@@ -56,3 +56,6 @@ Thumbs.db
 /.claude/.manifest.json
 /.claude/.upgrades/
 *.tgz
+
+# Local MCP server connections (machine-specific, may hold tokens)
+/.mcp.json
