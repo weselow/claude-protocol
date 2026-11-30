@@ -243,7 +243,8 @@ class TestSetupGitignore:
         second copy of every one of them appended."""
         gitignore = tmp_path / ".gitignore"
         gitignore.write_text(
-            "\n".join(["/.worktrees/", "/.claude/.upgrades/", "issues.jsonl", ""])
+            "\n".join(["/.worktrees/", "/.claude/.upgrades/", "issues.jsonl",
+                       "/.claude/settings.local.json", ""])
         )
 
         setup_gitignore(_installer(tmp_path))
@@ -312,6 +313,20 @@ class TestSetupGitignore:
 
         content = (tmp_path / ".gitignore").read_text()
         assert content.count(".claude/.upgrades/") == 1
+
+    def test_ignores_local_settings(self, tmp_path, capsys):
+        """bootstrap writes .claude/settings.local.json itself (Claude Code adds
+        the ignore entry only for a file it creates). Committed, its
+        claudeMdExcludes for .worktrees reaches every worktree, and a session
+        started inside one loads no rules."""
+        gitignore = tmp_path / ".gitignore"
+        gitignore.write_text("node_modules/\n")
+
+        setup_gitignore(_installer(tmp_path))
+        setup_gitignore(_installer(tmp_path))
+
+        lines = gitignore.read_text().splitlines()
+        assert lines.count(".claude/settings.local.json") == 1
 
 
 # ============================================================================
@@ -5725,8 +5740,8 @@ class TestMarkedBlockHelpers:
 # The assembled CLAUDE.md as it shipped before the tracker section moved out
 # (LF endings). Change it on purpose, together with the wording.
 CLAUDE_MD_SHA256 = {
-    "en": "0e8dbf9cb654791ccf9919ba5cf932e7646a1a09e3621c568552d9e87e90ec59",
-    "ru": "2231ef9a468e862c50b7b9790df1384ece34386b30bd31cdf517ab23eb5aecf6",
+    "en": "920d38df04748fa07f862ea9dc995ea94390ea99a512f2f1fa3a26349ff8ffbb",
+    "ru": "83fca1b58e672f9e4952c28d23fe7b4642bbd7ceda808d01a5231ee72227398f",
 }
 
 

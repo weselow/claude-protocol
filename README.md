@@ -365,6 +365,8 @@ That is the `npx` install. As a plugin, only `rules/`, `settings.local.json`,
 `.manifest.json`, `CLAUDE.md`, `AGENTS.md`, `.beads/` and `.memory/` land in the project —
 the hooks, the agents and the skills stay in the plugin, which is what lets them update on their own.
 
+`.claude/settings.local.json` (project memory, rules of worktrees not loaded twice) stays on the machine that ran init and out of git, so every team member runs init; a cloud session has none of it, only the text rule "stay out of worktrees".
+
 ### Safe for existing projects — and for upgrades
 
 First install and re-install use the same command: `npx claude-protocol init`.

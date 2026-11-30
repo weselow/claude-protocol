@@ -2295,17 +2295,21 @@ def _gitignore_key(line: str) -> str:
 
 
 def setup_gitignore(installer: Installer) -> None:
-    """Ensure .worktrees/, .claude/.upgrades/, and /issues.jsonl are in .gitignore.
+    """Ensure .worktrees/, .claude/.upgrades/, /issues.jsonl and
+    .claude/settings.local.json are in .gitignore.
 
     NOTE: the beads tracker travels with the repo, so .beads/ is intentionally
     NOT ignored — the canonical .beads/issues.jsonl must stay under git. Dolt
     runtime/binary files are excluded by .beads/.gitignore (written by bd init).
     /issues.jsonl guards against an export that lands at the repo root.
+    settings.local.json is written by bootstrap, so Claude Code never adds its
+    own ignore entry; committed, its claudeMdExcludes would reach every worktree.
     """
     print("\n[6/6] Setting up .gitignore...")
     project_dir, dry_run = installer.project_dir, installer.dry_run
     gitignore_path = project_dir / ".gitignore"
-    entries = [".worktrees/", ".claude/.upgrades/", "/issues.jsonl"]
+    entries = [".worktrees/", ".claude/.upgrades/", "/issues.jsonl",
+               ".claude/settings.local.json"]
 
     blocked = installer.blocked_by(gitignore_path)
     if blocked:
@@ -2335,7 +2339,8 @@ def setup_gitignore(installer: Installer) -> None:
     else:
         if not dry_run:
             gitignore_path.write_text(
-                "# Beads orchestration\n.worktrees/\n.claude/.upgrades/\n/issues.jsonl\n",
+                "# Beads orchestration\n.worktrees/\n.claude/.upgrades/\n/issues.jsonl\n"
+                ".claude/settings.local.json\n",
                 encoding='utf-8',
             )
         print(f"  - {_dry(dry_run)}Created .gitignore")
