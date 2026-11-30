@@ -46,8 +46,8 @@ Steps 1–3 happen in plan mode. Leave it once, after step 3.
   the plan only, do nothing.
 - Reworking the plan — show what changed against the previous version.
 
-Plan accepted — continue with `beads-workflow.md`: size check, create beads,
-dispatch. Not repeated here.
+Plan accepted — continue with your tracker's workflow rule in `.claude/rules/`:
+size check, create tasks, dispatch. Not repeated here.
 
 ## After the work — worklog
 
@@ -55,15 +55,15 @@ Append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md`: what was done,
 why this way, what to check first when it breaks, what was deliberately left
 alone. One file per task, not per step.
 
-**The worklog and the bead are different records — never write the same thing
+**The worklog and the task are different records — never write the same thing
 twice:**
 
 | Where | What | Why |
 |---|---|---|
-| Bead comments (`bd comments add`) | progress, findings, decisions for this task | lives with the bead, closes with it |
+| Comments on the task (the tracker's rule says how) | progress, findings, decisions for this task | lives with the task, closes with it |
 | Project memory (`.memory/`) | a lesson for this project | its `MEMORY.md` index is loaded in every session of this project |
 | Shared memory | a lesson that will help in another project — where the "Memory: where to write" block in `~/.claude/CLAUDE.md` says; not set up — project memory | once shared memory is set up, its index is loaded in every project |
-| `docs/worklog/` | what to check first when it breaks, what was left alone and why | found by grep six months later, long after the bead closed |
+| `docs/worklog/` | what to check first when it breaks, what was left alone and why | found by grep six months later, long after the task closed |
 
 The repository may be public — before writing, check the paragraph for internal
 addresses, keys, and customer names.
