@@ -130,6 +130,9 @@ describe('bash-guard hook', () => {
       'git "worktree" \'add\' ../y',
       'git -c alias.w=worktree w add ../y',
       'git -c alias.w="worktree add" w ../y',
+      'git config alias.w worktree',
+      'git config --global alias.w worktree',
+      'git config --global alias.wt "worktree add"',
       'cd .. && git.exe -C x worktree add ../y',
     ])('denies git worktree add written as: %s', (command) => {
       const result = runHook(makeInput(command));
@@ -139,7 +142,6 @@ describe('bash-guard hook', () => {
 
     // The price of not parsing git's options: a refusal costs one turn.
     it.each([
-      "git log --grep 'worktree add'",
       // -C takes the next word as a directory: this is `git add file`.
       'git -C worktree add file',
     ])('refuses, knowingly, %s', (command) => {
@@ -157,6 +159,12 @@ describe('bash-guard hook', () => {
       'git add worktree',
       'echo worktree add',
       'git -c alias.w=log w',
+      // Quoted text with a space in it is a message or a pattern, not words.
+      "git log --grep 'worktree add'",
+      'git commit -m "fix(bash-guard): refuse git worktree add without parsing"',
+      'git stash push -m "worktree add wip"',
+      'git grep -n "worktree add"',
+      'git commit -m "$(cat <<\'EOF\'\nfix: refuse git worktree add\nEOF\n)"',
     ])('allows %s', (command) => {
       const result = runHook(makeInput(command));
       expect(result.stdout).toBe('');

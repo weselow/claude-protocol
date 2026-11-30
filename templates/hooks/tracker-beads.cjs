@@ -82,8 +82,11 @@ function checkCommand(segment) {
 const GIT_PROGRAM = /^(?:.*[\/\\])?git(?:\.exe)?$/i;
 // The words `worktree add` in a row, either of them maybe in quotes.
 const WORKTREE_ADD = /(?:^|[\s"'])worktree["']?\s+["']?add(?=["'\s]|$)/;
-// An alias that stands for worktree: git -c alias.w=worktree w add.
-const WORKTREE_ALIAS = /alias\.[^=\s]+=["']?worktree(?![\w-])/;
+// An alias that stands for worktree: git -c alias.w=worktree w add, or one
+// set for later: git config alias.w worktree.
+const WORKTREE_ALIAS = /alias\.[^=\s]+[=\s]+["']?worktree(?![\w-])/;
+// Quoted text with a space in it: a commit message, a search pattern.
+const QUOTED_TEXT = /"[^"]*\s[^"]*"|'[^']*\s[^']*'/g;
 
 /**
  * Whether git runs in this command: as its first word, after GIT_DIR=x,
@@ -100,12 +103,15 @@ function mentionsGit(segment) {
  * Raw `git worktree add` creates a shadow .beads/ (process leak, data loss).
  * git's own options are not parsed: -C, -c, --git-dir and their quoted values
  * come in too many forms, and a missed form let the command through. Any
- * command running git with the words `worktree add` in a row is refused;
- * `git log --grep 'worktree add'` is refused with it, which costs one turn.
- * `git worktree remove`/`prune`/`list` and names with "add" in them pass.
+ * command running git with the words `worktree add` in a row is refused.
+ * Quoted text with a space in it is left out: `git commit -m "... worktree
+ * add ..."`, `git grep "worktree add"` pass. `git -C worktree add file` is
+ * refused, which costs one turn. `git worktree remove`/`prune`/`list` and
+ * names with "add" in them pass.
  */
 function addsWorktree(segment) {
-  return WORKTREE_ADD.test(segment) || WORKTREE_ALIAS.test(segment);
+  return WORKTREE_ADD.test(segment.replace(QUOTED_TEXT, ' x '))
+    || WORKTREE_ALIAS.test(segment);
 }
 
 const WORKTREE_ADD_REASON =
