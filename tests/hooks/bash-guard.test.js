@@ -90,6 +90,31 @@ describe('bash-guard hook', () => {
       expect(result.stdout).toBe('');
     });
 
+    // Options git takes before the subcommand. Agents reach for `git -C <abs
+    // path>` because their working directory resets between calls.
+    it.each([
+      'git -C .. worktree add ../y',
+      'git -C "M:/my dir" worktree add ../y',
+      'git -c core.autocrlf=false worktree add ../y',
+      'git --git-dir=.git worktree add ../y',
+      'git --work-tree . worktree add ../y',
+      'git --no-pager -P worktree add ../y',
+      'git -C .. -c a=b --no-optional-locks worktree add ../y',
+    ])('denies git worktree add behind global options: %s', (command) => {
+      const result = runHook(makeInput(command));
+      expect(result.stdout).toContain('deny');
+      expect(result.stdout).toContain('bd worktree create');
+    });
+
+    it.each([
+      'git -C .. worktree remove --force ../y',
+      // -C takes the next word as a directory: this is `git add file`.
+      'git -C worktree add file',
+    ])('allows %s', (command) => {
+      const result = runHook(makeInput(command));
+      expect(result.stdout).toBe('');
+    });
+
     it('allows git worktree list', () => {
       const result = runHook(makeInput('git worktree list'));
       expect(result.exitCode).toBe(0);

@@ -66,9 +66,49 @@ function detect(projectDir) {
 
 function checkCommand(segment) {
   const words = segment.split(/\s+/).filter(Boolean);
-  if (words[0] === 'git') return checkGit(words.slice(1));
+  if (words[0] === 'git') return checkGit(gitSubcommand(shellWords(segment).slice(1)));
   if (words[0] === 'bd') return checkBd(segment, words.slice(1));
   return '';
+}
+
+// git's options before the subcommand that take the next word as their value
+// when written without '='. Every other leading '-' word stands alone.
+const GIT_OPTIONS_WITH_VALUE = new Set([
+  '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env',
+  '--super-prefix', '--attr-source',
+]);
+
+/**
+ * The words from git's subcommand on: `git -C <dir> -c k=v worktree add`
+ * is `worktree add` all the same. Agents write `git -C <absolute path>`,
+ * because their working directory resets between calls.
+ */
+function gitSubcommand(args) {
+  let i = 0;
+  while (i < args.length && args[i].startsWith('-')) {
+    i += GIT_OPTIONS_WITH_VALUE.has(args[i]) ? 2 : 1;
+  }
+  return args.slice(i);
+}
+
+/** Words of one command, quotes removed: `-C "M:/my dir"` is two words. */
+function shellWords(segment) {
+  const words = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let word = null;
+  let last = -1;
+  for (let m = re.exec(segment); m; m = re.exec(segment)) {
+    const piece = m[1] ?? m[2] ?? m[3];
+    // Pieces with nothing between them are one word: --git-dir="a b".
+    if (word !== null && m.index === last) word += piece;
+    else {
+      if (word !== null) words.push(word);
+      word = piece;
+    }
+    last = re.lastIndex;
+  }
+  if (word !== null) words.push(word);
+  return words;
 }
 
 /**
