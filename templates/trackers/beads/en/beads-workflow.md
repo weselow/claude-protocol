@@ -80,3 +80,7 @@ not in the orchestrator's context.
 - Merging a bead's branch yourself (user merges via PR)
 - Raw `git worktree add` — it creates a shadow `.beads/` copy, leaks dolt
   processes and loses bead data. Use `bd worktree create`.
+- Removing a worktree after the merge with the shell inside it, or on Windows
+  before taking down its junctions with `cmd /c rmdir <link>` (else it deletes
+  the main checkout's libraries). `bd worktree remove` does not work on Windows:
+  `git worktree remove --force` + `git worktree prune`.

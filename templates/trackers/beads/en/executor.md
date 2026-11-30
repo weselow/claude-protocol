@@ -1,3 +1,5 @@
+No bead ID in your prompt — this file is not for you, skip it.
+
 # Executor — working on a bead
 
 For the agent that writes code on a bead. The orchestrator does not load it:
@@ -5,14 +7,17 @@ a hook hands it to the agent at start, or AGENTS.md sends the agent here.
 
 ## Task Start
 
-1. Take BEAD_ID and the worktree's absolute path from the dispatch prompt
+1. Take BEAD_ID from the dispatch prompt. It gives a worktree path and that
+   worktree exists — work in it and skip step 2; otherwise create it.
 2. `git fetch origin`, then create the worktree with bd, never raw git (see Banned):
    ```bash
    bd worktree create .worktrees/bd-{BEAD_ID} --branch bd-{BEAD_ID}
    cd .worktrees/bd-{BEAD_ID}
-   git rebase origin/main
+   git rebase origin/<main>
    ```
-   The rebase starts the work from fresh main, not from whatever the main
+   `<main>` is the project's main branch: `git symbolic-ref --short refs/remotes/origin/HEAD`
+   names it; no answer — `main` or `master`.
+   The rebase starts the work from the fresh main branch, not from whatever the main
    checkout holds. The worktree shares the main repo's database — labels like
    `none` or `local (no redirect)` are cosmetic, not breakage.
 3. In the fresh worktree install the dependencies and run the code generation,
@@ -39,7 +44,7 @@ All of it, in order:
 
 1. **Self-verify:** re-read the description with `bd show {BEAD_ID}` and check
    every requirement in it. Something missing — implement it now, do not skip.
-2. **Worklog:** append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
+2. **Worklog**, if the project has `docs/worklog/`: append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
    what was done, why this way, what to check first when it breaks, what was
    deliberately left alone. One file per task. Progress belongs in the bead's
    comments and a lesson in memory, not here. The repository may be public: no
@@ -63,13 +68,6 @@ All of it, in order:
    Nothing after it but decisions the orchestrator should check, one line
    each. The details are in the commits and `bd comments`; every line you
    return stays in the orchestrator's context for the rest of its session.
-
-## Removing a worktree
-
-`bd worktree remove` does not work on Windows: use `git worktree remove --force`
-+ `git worktree prune`. Before that, on Windows, take down junctions to shared
-library folders with `cmd /c rmdir <link>` — otherwise the removal deletes the
-main checkout's libraries. Never remove the folder your shell is standing in.
 
 ## Banned
 

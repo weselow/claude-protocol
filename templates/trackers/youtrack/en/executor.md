@@ -1,3 +1,5 @@
+No issue ID in your prompt — this file is not for you, skip it.
+
 # Executor — working on a YouTrack issue
 
 For the agent that writes code on an issue. The orchestrator does not load it:
@@ -6,14 +8,17 @@ Every call below is a tool of the YouTrack MCP server (`mcp__youtrack__*`).
 
 ## Task Start
 
-1. Take the issue ID (`{YOUTRACK_PROJECT}-123`) and the worktree's absolute
-   path from the dispatch prompt
-2. Create the worktree from fresh main:
+1. Take the issue ID (`{YOUTRACK_PROJECT}-123`) from the dispatch prompt. It
+   gives a worktree path and that worktree exists — work in it and skip step 2;
+   otherwise create it.
+2. Create the worktree from the fresh main branch:
    ```bash
    git fetch origin
-   git worktree add .worktrees/{ID} -b {ID} origin/main
+   git worktree add .worktrees/{ID} -b {ID} origin/<main>
    cd .worktrees/{ID}
    ```
+   `<main>` is the project's main branch: `git symbolic-ref --short refs/remotes/origin/HEAD`
+   names it; no answer — `main` or `master`.
 3. In the fresh worktree install the dependencies and run the code generation,
    if the project has any — a new folder has neither
 4. `update_issue` with `customFields: {"State": "In Progress"}` — and the
@@ -37,7 +42,7 @@ All of it, in order:
 
 1. **Self-verify:** re-read the description with `get_issue` and check every
    requirement in it. Something missing — implement it now, do not skip.
-2. **Worklog:** append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
+2. **Worklog**, if the project has `docs/worklog/`: append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
    what was done, why this way, what to check first when it breaks, what was
    deliberately left alone. One file per task. Progress belongs in the issue's
    comments and a lesson in memory, not here. The repository may be public: no
@@ -62,13 +67,6 @@ All of it, in order:
    Nothing after it but decisions the orchestrator should check, one line
    each. The details are in the commits and the issue comments; every line you
    return stays in the orchestrator's context for the rest of its session.
-
-## Removing a worktree
-
-After the merge: `git worktree remove .worktrees/{ID}`. Before that, on Windows,
-take down junctions to shared library folders with `cmd /c rmdir <link>` —
-otherwise the removal deletes the main checkout's libraries. Never remove the
-folder your shell is standing in.
 
 ## Banned
 

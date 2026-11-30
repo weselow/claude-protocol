@@ -117,3 +117,6 @@ not in the orchestrator's context.
 - Merging an issue's branch yourself (user merges via PR)
 - Setting `Done` before the user has merged the PR
 - Repeating a refused state change — read the error, meet its condition
+- Removing a worktree after the merge with the shell inside it, or on Windows
+  before taking down its junctions with `cmd /c rmdir <link>` (else it deletes
+  the main checkout's libraries)
