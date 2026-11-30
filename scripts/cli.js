@@ -48,7 +48,9 @@ Options:
                    block is taken out; the rest of the file stays.
                    Remembered: later upgrades keep it out.
   --agents-md      Put the AGENTS.md block back after --no-agents-md
-  --all <parent>   Batch upgrade: iterate subdirs of <parent> with .beads/ (upgrade only)
+  --all <parent>   Batch upgrade: iterate subdirs of <parent> with .beads/ or
+                   .claude/protocol.json (upgrade only). Each keeps its own
+                   tracker; the tracker flags are refused with it.
 
 Examples:
   claude-protocol init

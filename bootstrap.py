@@ -1407,7 +1407,7 @@ def run_bd_doctor(project_dir: Path) -> None:
 # ============================================================================
 # TRACKERS — the one place that knows what a task tracker brings
 # ============================================================================
-# Its rule, its section of CLAUDE.md, its hook adapter and skills, and the steps
+# Its rule, its section of CLAUDE.md, its hook adapter, its data folder, and the steps
 # it runs: preparing the project, importing its memory, the health check after
 # an upgrade. The rest of bootstrap asks the entry and never names a tracker.
 # The files it installs are what a switch to another tracker takes away.
@@ -1421,10 +1421,11 @@ class BeadsTracker:
     name = "beads"
     rule = "beads-workflow.md"             # installed as .claude/rules/<rule>
     claude_md_section = "CLAUDE-section.md"
-    # Both stay where the plugin finds them: hook-utils.cjs loads the adapter
-    # from beside itself, and plugin.json ships templates/skills as a whole.
+    # Stays where the plugin finds it: hook-utils.cjs loads the adapter from
+    # beside itself. Skills are shared by every tracker (bead-review included).
     hook = "tracker-beads.cjs"
-    skills = ("bead-review",)
+    # An install from before .claude/protocol.json with this folder chose beads.
+    data_dir = ".beads"
 
     def prepare(self, project_dir: Path, dry_run: bool, install_bd: bool) -> bool:
         return install_beads(project_dir, dry_run, install_bd)
@@ -1470,7 +1471,7 @@ class YoutrackTracker:
     rule = "youtrack-workflow.md"
     claude_md_section = "CLAUDE-section.md"
     hook = None    # the hook adapter comes with its own task
-    skills = ()
+    data_dir = None
     installs = "the YouTrack settings"
 
     def __init__(self, url: str = "", project: str = ""):
@@ -1502,7 +1503,7 @@ class YoutrackTracker:
         pass
 
     def health_check(self, project_dir: Path) -> None:
-        check_youtrack_access(project_dir, self.url)
+        pass  # prepare already said what is missing; once is enough
 
     @property
     def next_steps(self):
@@ -1553,6 +1554,7 @@ def check_youtrack_access(project_dir: Path, url: str) -> None:
     print("    (local scope, so the token stays out of the repository):")
     print(f"      claude mcp add --transport http youtrack {url.rstrip('/')}/mcp "
           f'--header "Authorization: Bearer ${YOUTRACK_TOKEN_ENV}"')
+    print("    In PowerShell the same with \"Bearer $env:" + YOUTRACK_TOKEN_ENV + "\".")
     print("    Already connected another way (a plugin, claude.ai)? Nothing to do.")
 
 
@@ -2944,15 +2946,24 @@ def _choose_tracker(project_dir: Path, flag: dict | None, ask: bool):
         print(f"\nERROR: could not read {where}: {e}")
         return None
     choice = {k: v for k, v in (flag or {}).items() if v}
+    found = [t.name for t in TRACKERS.values()
+             if t.data_dir and (project_dir / t.data_dir).is_dir()]
     if "tracker" not in choice:
         if settings.get("tracker"):
             choice["tracker"] = settings["tracker"]
+        elif found:
+            choice["tracker"] = found[0]
         elif ask:
             choice = {**(_ask_tracker() or {}), **choice}
     name = choice.get("tracker") or DEFAULT_TRACKER
     if name not in TRACKERS:
         print(f"\nERROR: {where} names the tracker '{name}', which this "
               f"version does not know. Known: {', '.join(TRACKERS)}.")
+        return None
+    stray = [f"--youtrack-{k}" for k in ("url", "project") if k in choice]
+    if stray and name != YoutrackTracker.name:
+        print(f"\nERROR: {' and '.join(stray)} apply to a YouTrack project; "
+              f"this one uses {name}. Add --tracker youtrack to switch it.")
         return None
     tracker = TRACKERS[name].configured(settings, choice)
     if tracker.missing():
@@ -3009,7 +3020,7 @@ def bootstrap_project(
         upgrade = True
         print("Existing installation detected — running the upgrade cleanup too")
 
-    print(f"\nBootstrapping beads orchestration for: {resolved_name}")
+    print(f"\nBootstrapping Claude Protocol for: {resolved_name}")
     print(f"Directory: {project_dir}")
     if force:
         print("Mode: FORCE (overwriting all files)")
@@ -3500,7 +3511,7 @@ def setup_shared_memory(flag, *, lang=None, default_lang=None,
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="Bootstrap beads orchestration")
+    parser = argparse.ArgumentParser(description="Bootstrap Claude Protocol")
     parser.add_argument("--project-name", default=None, help="Project name (auto-inferred if not provided)")
     parser.add_argument("--project-dir", default=".", help="Project directory")
     parser.add_argument("--with-rules", action="store_true", help="Also copy dev rules (implementation-standard, logging, tdd)")
@@ -3510,7 +3521,7 @@ def main():
     parser.add_argument("--upgrade", action="store_true", help="Run init flow then cleanup obsolete items (uses existing manifest)")
     parser.add_argument("--dry-run", action="store_true", help="Print plan without writing anything")
     parser.add_argument("--install-beads", dest="install_bd", action="store_true", help="Install the beads CLI without asking (default: ask, and install nothing when nobody can answer)")
-    parser.add_argument("--project-only", dest="project_only", action="store_true", help="Install only what a plugin cannot carry: beads, rules, CLAUDE.md. Hooks, agents and skills come from the plugin, and copies of them already in the project are removed")
+    parser.add_argument("--project-only", dest="project_only", action="store_true", help="Install only what a plugin cannot carry: the task tracker, rules, CLAUDE.md. Hooks, agents and skills come from the plugin, and copies of them already in the project are removed")
     parser.add_argument("--shared-memory", dest="shared_memory", nargs="+", default=None, metavar="CHOICE", help="Shared memory for every project on this machine, the same answer as the question, without it: existing <url> | new | local | never. new creates a private <login>/claude-memory with gh; the folder is <config>/shared-memory")
     agents = parser.add_mutually_exclusive_group()
     agents.add_argument("--no-agents-md", dest="agents_md", action="store_false", default=None, help="Do not keep our block in AGENTS.md (the pointer to CLAUDE.md for Codex, Cursor and other tools); an existing block is taken out, the rest of the file is kept. Remembered: later upgrades keep it out")
@@ -3518,7 +3529,7 @@ def main():
     parser.add_argument("--tracker", default=None, choices=list(TRACKERS), help="Task tracker, the answer to the question without it (default: the one this project uses, else asked, else beads)")
     parser.add_argument("--youtrack-url", dest="youtrack_url", default=None, metavar="URL", help="With --tracker youtrack: the YouTrack address, e.g. https://example.youtrack.cloud")
     parser.add_argument("--youtrack-project", dest="youtrack_project", default=None, metavar="ID", help="With --tracker youtrack: the YouTrack project id, e.g. DEMO. The token is never a flag: set YOUTRACK_TOKEN in the environment")
-    parser.add_argument("--all", dest="all_parent", default=None, metavar="PARENT_DIR", help="Batch upgrade: iterate direct subdirs of PARENT_DIR that contain .beads/. Implies --upgrade.")
+    parser.add_argument("--all", dest="all_parent", default=None, metavar="PARENT_DIR", help="Batch upgrade: iterate direct subdirs of PARENT_DIR that contain .beads/ or .claude/protocol.json. Each keeps its own tracker, so the tracker flags do not go with it. Implies --upgrade.")
     args = parser.parse_args()
     try:
         shared_flag = (parse_shared_memory_flag(args.shared_memory)
@@ -3527,6 +3538,9 @@ def main():
         parser.error(f"--shared-memory: {e}")
 
     if args.all_parent:
+        if args.tracker or args.youtrack_url or args.youtrack_project:
+            parser.error("--all keeps each project's tracker; run --tracker, "
+                         "--youtrack-url and --youtrack-project per project")
         parent = Path(args.all_parent).resolve()
         rc = run_batch_upgrade(
             parent_dir=parent, with_rules=args.with_rules, lang=args.lang,

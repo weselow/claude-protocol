@@ -5617,8 +5617,6 @@ class TestTrackerRegistry:
         assert bootstrap.tracker_template(self.BEADS, self.BEADS.rule, lang).is_file()
         assert bootstrap.tracker_template(self.BEADS, self.BEADS.claude_md_section, lang).is_file()
         assert (TEMPLATES_DIR / "hooks" / self.BEADS.hook).is_file()
-        for skill in self.BEADS.skills:
-            assert (TEMPLATES_DIR / "skills" / skill / "SKILL.md").is_file()
 
     def test_the_shared_rules_hold_no_tracker_rule(self):
         for rules_dir in (RULES_EN, RULES_RU):
@@ -5695,7 +5693,8 @@ class TestTrackerRegistry:
 YT = {"tracker": "youtrack", "url": "https://yt.example", "project": "DEMO"}
 
 
-def _run_yt(tmp_path, monkeypatch, tracker=YT, ask=True, upgrade=False):
+def _run_yt(tmp_path, monkeypatch, tracker=YT, ask=True, upgrade=False,
+            dry_run=False):
     """A real run with the rules and CLAUDE.md; bd must never be touched."""
     monkeypatch.setattr(bootstrap, "install_beads", _explode)
     monkeypatch.setattr(bootstrap, "run_bd_doctor", _explode)
@@ -5705,7 +5704,7 @@ def _run_yt(tmp_path, monkeypatch, tracker=YT, ask=True, upgrade=False):
     monkeypatch.setattr(bootstrap, "_claude_user_json", lambda: tmp_path / "home.json")
     return bootstrap.bootstrap_project(
         project_dir=tmp_path / "p", project_name="Demo", with_rules=False,
-        lang="en", force=False, upgrade=upgrade, dry_run=False,
+        lang="en", force=False, upgrade=upgrade, dry_run=dry_run,
         tracker_flag=tracker, ask_tracker=ask,
     )
 
@@ -5835,3 +5834,81 @@ class TestTrackerChoice:
         assert code == 1
         assert "protocol.json" in out and ".manifest.json" not in out
         assert (tmp_path / ".claude" / ".manifest.json").exists()
+
+    def test_switching_back_to_beads_takes_the_youtrack_rule_away(
+            self, tmp_path, monkeypatch):
+        assert _run_yt(tmp_path, monkeypatch) == 0
+        p = tmp_path / "p"
+        _stub_external(monkeypatch)
+        code = bootstrap.bootstrap_project(
+            project_dir=p, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False,
+            tracker_flag={"tracker": "beads"}, ask_tracker=False)
+        assert code == 0
+        assert not (p / ".claude" / "rules" / "youtrack-workflow.md").exists()
+        assert (p / ".claude" / "rules" / "beads-workflow.md").exists()
+        assert list((p / ".claude" / ".upgrades").rglob("youtrack-workflow.md"))
+        assert _protocol_json(p)["tracker"] == "beads"
+
+    def test_a_dry_run_switch_writes_nothing(self, tmp_path, monkeypatch):
+        _stub_external(monkeypatch)
+        p = tmp_path / "p"
+        bootstrap.bootstrap_project(
+            project_dir=p, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False)
+        before = {f: f.read_bytes() for f in p.rglob("*") if f.is_file()}
+        assert _run_yt(tmp_path, monkeypatch, dry_run=True) == 0
+        after = {f: f.read_bytes() for f in p.rglob("*") if f.is_file()}
+        assert after == before
+
+    def test_an_old_install_with_a_beads_db_is_not_asked(self, tmp_path, monkeypatch):
+        (tmp_path / ".beads").mkdir()
+        monkeypatch.setattr("builtins.input", _explode)
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
+        _stub_heavy_steps(monkeypatch)
+        code = bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False)
+        assert code == 0
+        assert _protocol_json(tmp_path) == {"tracker": "beads"}
+
+    def test_youtrack_flags_on_a_beads_project_are_an_error(
+            self, tmp_path, monkeypatch, capsys):
+        _stub_heavy_steps(monkeypatch)
+        code = bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False,
+            tracker_flag={"project": "DEMO"}, ask_tracker=False)
+        assert code == 1
+        assert "--tracker youtrack" in capsys.readouterr().out
+        assert not (tmp_path / ".claude" / "protocol.json").exists()
+
+    def test_youtrack_flags_update_a_youtrack_project(self, tmp_path, monkeypatch):
+        assert _run_yt(tmp_path, monkeypatch) == 0
+        assert _run_yt(tmp_path, monkeypatch, tracker={"project": "NEW"}) == 0
+        assert _protocol_json(tmp_path / "p")["youtrack"]["project"] == "NEW"
+
+    @pytest.mark.parametrize("flag", [["--tracker", "beads"],
+                                      ["--youtrack-project", "DEMO"]])
+    def test_tracker_flags_with_all_are_refused(self, tmp_path, monkeypatch, flag):
+        monkeypatch.setattr(sys, "argv", ["bootstrap.py", "--all", str(tmp_path)] + flag)
+        monkeypatch.setattr(bootstrap, "run_batch_upgrade", _explode)
+        with pytest.raises(SystemExit) as e:
+            bootstrap.main()
+        assert e.value.code == 2
+
+    def test_an_upgrade_checks_the_token_once(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.delenv("YOUTRACK_TOKEN", raising=False)
+        assert _run_yt(tmp_path, monkeypatch) == 0
+        capsys.readouterr()
+        assert _run_yt(tmp_path, monkeypatch, upgrade=True) == 0
+        out = capsys.readouterr().out
+        assert out.count("YOUTRACK_TOKEN is not set") == 1
+        assert out.count("claude mcp add") == 1
+
+    def test_the_mcp_hint_has_a_powershell_line(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.delenv("YOUTRACK_TOKEN", raising=False)
+        _run_yt(tmp_path, monkeypatch)
+        out = capsys.readouterr().out
+        assert "$env:YOUTRACK_TOKEN" in out
+        assert "Bootstrapping beads" not in out
