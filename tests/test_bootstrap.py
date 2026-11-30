@@ -5352,3 +5352,152 @@ class TestMemorySortSkill:
         assert "shared_memory" in skill
         assert set(bootstrap.SHARED_MEMORY_CHOICES) == {"existing", "new", "local", "never"}
         assert "`choice` is `existing`, `new` or `local`" in skill
+
+
+# ============================================================================
+# AGENTS.md — a pointer for Codex, Cursor and other tools that never read
+# CLAUDE.md. Only the marked block is ours, the way it is in CLAUDE.md.
+# ============================================================================
+
+AGENTS_BEGIN = "<!-- claude-protocol:agents-md:begin"
+AGENTS_END = "<!-- claude-protocol:agents-md:end -->"
+
+
+def _agents_md_backups(project_dir):
+    return list((project_dir / ".claude" / ".upgrades").rglob("AGENTS.md"))
+
+
+class TestAgentsMdTemplates:
+    @pytest.mark.parametrize("name", ["AGENTS-block.md", "AGENTS-block-ru.md"])
+    def test_marked_and_names_every_file_to_read(self, name):
+        text = read_verbatim(TEMPLATES_DIR / "agents-md" / name)
+        assert bootstrap.marked_span(text, bootstrap._AGENTS_BEGIN_RE,
+                                     bootstrap._AGENTS_END_RE) == (0, len(text.rstrip()))
+        for path in ("`CLAUDE.md`", "`.claude/rules/`", "`.memory/MEMORY.md`",
+                     "`~/.claude/CLAUDE.md`"):
+            assert path in text
+
+    @pytest.mark.parametrize("name", ["AGENTS-block.md", "AGENTS-block-ru.md"])
+    def test_no_imports_codex_would_not_follow(self, name):
+        text = read_verbatim(TEMPLATES_DIR / "agents-md" / name)
+        assert not re.search(r"^@", text, re.MULTILINE)
+
+    @pytest.mark.parametrize("name, no_hooks", [
+        ("AGENTS-block.md", "Hooks do not run here"),
+        ("AGENTS-block-ru.md", "Хуки (автоматические проверки) здесь не работают"),
+    ])
+    def test_says_hooks_do_not_run(self, name, no_hooks):
+        assert no_hooks in read_verbatim(TEMPLATES_DIR / "agents-md" / name)
+
+    def test_other_markers_do_not_match_ours(self):
+        text = read_verbatim(TEMPLATES_DIR / "agents-md" / "AGENTS-block.md")
+        assert marked_span(text) is None
+        assert marked_span(text, bootstrap._SHARED_BEGIN_RE,
+                           bootstrap._SHARED_END_RE) is None
+
+    def test_cli_help_lists_the_opt_out(self):
+        cli = (Path(__file__).parent.parent / "scripts" / "cli.js").read_text(encoding="utf-8")
+        assert "--no-agents-md" in cli
+
+
+class TestAgentsMdInstall:
+    MINE_TOP = "# My agents\r\n\r\nUse tabs.\r\n"
+    MINE_BOTTOM = "\r\n## Mine too\r\n\r\nkeep me\r\n"
+
+    def test_a_new_project_gets_the_block(self, tmp_path, monkeypatch):
+        assert _run_bootstrap(tmp_path, monkeypatch) == 0
+        text = read_verbatim(tmp_path / "AGENTS.md")
+        assert text.startswith(AGENTS_BEGIN)
+        assert text.count(AGENTS_BEGIN) == 1 and AGENTS_END in text
+        assert "`CLAUDE.md`" in text
+
+    def test_the_language_follows_the_install(self, tmp_path, monkeypatch):
+        _run_bootstrap(tmp_path, monkeypatch, lang="ru")
+        assert "прочитай эти файлы" in read_verbatim(tmp_path / "AGENTS.md")
+
+    def test_your_agents_md_is_kept_and_backed_up(self, tmp_path, monkeypatch):
+        write_verbatim(tmp_path / "AGENTS.md", self.MINE_TOP)
+        _run_bootstrap(tmp_path, monkeypatch)
+        text = read_verbatim(tmp_path / "AGENTS.md")
+        assert text.startswith(self.MINE_TOP)
+        assert AGENTS_BEGIN in text and "\r\n" in text.split(AGENTS_BEGIN)[1]
+        backups = _agents_md_backups(tmp_path)
+        assert [read_verbatim(b) for b in backups] == [self.MINE_TOP]
+
+    def test_a_rerun_changes_nothing(self, tmp_path, monkeypatch):
+        write_verbatim(tmp_path / "AGENTS.md", self.MINE_TOP)
+        _run_bootstrap(tmp_path, monkeypatch)
+        first = read_verbatim(tmp_path / "AGENTS.md")
+        _run_bootstrap(tmp_path, monkeypatch, upgrade=True)
+        assert read_verbatim(tmp_path / "AGENTS.md") == first
+        assert len(_agents_md_backups(tmp_path)) == 1
+
+    def test_upgrade_refreshes_only_the_block(self, tmp_path, monkeypatch):
+        old = (AGENTS_BEGIN + " -->\nwhat an older version said\n" + AGENTS_END)
+        write_verbatim(tmp_path / "AGENTS.md",
+                       self.MINE_TOP + old.replace("\n", "\r\n") + self.MINE_BOTTOM)
+        _run_bootstrap(tmp_path, monkeypatch, upgrade=True)
+        text = read_verbatim(tmp_path / "AGENTS.md")
+        assert text.startswith(self.MINE_TOP) and text.endswith(self.MINE_BOTTOM)
+        assert "what an older version said" not in text
+        assert text.count(AGENTS_BEGIN) == 1 and "`CLAUDE.md`" in text
+
+    def test_begin_without_end_is_left_alone(self, tmp_path, monkeypatch):
+        broken = "mine\n" + AGENTS_BEGIN + " -->\nhalf\n"
+        write_verbatim(tmp_path / "AGENTS.md", broken)
+        assert _run_bootstrap(tmp_path, monkeypatch) == 0
+        assert read_verbatim(tmp_path / "AGENTS.md") == broken
+
+    def test_a_directory_named_agents_md_is_left_alone(self, tmp_path, monkeypatch):
+        (tmp_path / "AGENTS.md").mkdir()
+        assert _run_bootstrap(tmp_path, monkeypatch) == 0
+        assert _finished(tmp_path)
+
+    def test_the_plugin_route_writes_it_too(self, tmp_path, monkeypatch):
+        _run_bootstrap(tmp_path, monkeypatch, project_only=True)
+        assert AGENTS_BEGIN in read_verbatim(tmp_path / "AGENTS.md")
+
+    def test_dry_run_writes_nothing(self, tmp_path, monkeypatch):
+        write_verbatim(tmp_path / "AGENTS.md", self.MINE_TOP)
+        _run_bootstrap(tmp_path, monkeypatch, dry_run=True)
+        assert read_verbatim(tmp_path / "AGENTS.md") == self.MINE_TOP
+
+
+class TestAgentsMdRemoval:
+    def test_opting_out_takes_the_block_out_and_keeps_yours(self, tmp_path, monkeypatch):
+        mine = "# My agents\n\nUse tabs.\n"
+        write_verbatim(tmp_path / "AGENTS.md", mine)
+        _run_bootstrap(tmp_path, monkeypatch)
+        with_ours = read_verbatim(tmp_path / "AGENTS.md")
+        _run_bootstrap(tmp_path, monkeypatch, agents_md=False)
+        assert read_verbatim(tmp_path / "AGENTS.md") == mine
+        assert with_ours in [read_verbatim(b) for b in _agents_md_backups(tmp_path)]
+
+    def test_a_file_that_held_only_our_block_goes(self, tmp_path, monkeypatch):
+        _run_bootstrap(tmp_path, monkeypatch)
+        _run_bootstrap(tmp_path, monkeypatch, agents_md=False)
+        assert not (tmp_path / "AGENTS.md").exists()
+        assert _agents_md_backups(tmp_path)
+
+    def test_opting_out_without_a_file_creates_none(self, tmp_path, monkeypatch):
+        _run_bootstrap(tmp_path, monkeypatch, agents_md=False)
+        assert not (tmp_path / "AGENTS.md").exists()
+
+
+class TestMarkedBlockHelpers:
+    """One copy of the marker machinery serves every marked block."""
+    B, E = bootstrap._AGENTS_BEGIN_RE, bootstrap._AGENTS_END_RE
+    BLOCK = AGENTS_BEGIN + " -->\nours\n" + AGENTS_END
+
+    def test_with_block_appends_then_replaces(self):
+        once = bootstrap.with_block("mine\n", self.BLOCK, self.B, self.E)
+        assert once == "mine\n\n" + self.BLOCK + "\n"
+        newer = self.BLOCK.replace("ours", "newer")
+        assert bootstrap.with_block(once, newer, self.B, self.E) == "mine\n\n" + newer + "\n"
+
+    def test_without_block_restores_the_file(self):
+        once = bootstrap.with_block("mine\n", self.BLOCK, self.B, self.E)
+        assert bootstrap.without_block(once, self.B, self.E) == "mine\n"
+        assert bootstrap.without_block(self.BLOCK + "\n", self.B, self.E) == ""
+        assert bootstrap.without_block("mine\n", self.B, self.E) == "mine\n"
+        assert bootstrap.without_block(AGENTS_BEGIN + " -->\n", self.B, self.E) is None

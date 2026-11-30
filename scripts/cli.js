@@ -37,6 +37,9 @@ Options:
                    answered without the question (plugin installs and
                    other runs nobody can answer). new creates a private
                    <login>/claude-memory with gh.
+  --no-agents-md   Do not keep our block in AGENTS.md (the pointer to
+                   CLAUDE.md for Codex, Cursor and other tools). An existing
+                   block is taken out; the rest of the file stays.
   --all <parent>   Batch upgrade: iterate subdirs of <parent> with .beads/ (upgrade only)
 
 Examples:
