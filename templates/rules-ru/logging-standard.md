@@ -1,10 +1,15 @@
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte}"
+  - "**/*.{py,rb,php,pl}"
+  - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
+  - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
+  - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
+---
 # Стандарт логирования
 
-## Инфраструктура
-
-- **Sentry** — error/fatal (автоматический capture exceptions)
-- **Seq** — структурированные логи всех уровней
-- Языки: Node (pino), Python (structlog), C# (Serilog)
+Логируй средствами, которые уже есть в проекте; правило — о том, когда и что.
 
 ## Триггеры: когда добавлять логирование
 
@@ -25,4 +30,4 @@
 - **Всегда trace_id** для связки запросов между сервисами
 - **Замерять duration_ms** на любых I/O операциях
 - **НИКОГДА:** пароли, токены, номера карт, ПДн — только masked/hashed
-- **Уровни:** fatal/error → Sentry + Seq, warn/info → Seq, debug → только dev
+- **Уровни:** error — кто-то должен вмешаться; warn — работает, но хуже; info — события работы; debug — только при разработке
