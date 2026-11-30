@@ -4134,6 +4134,63 @@ def _local_settings(project):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+class TestWorktreeRulesExcluded:
+    """A session that reads a file in .worktrees/<task> loads that copy's
+    CLAUDE.md and rules a second time. claudeMdExcludes stops it, from
+    settings.local.json: a committed setting travels into every worktree, and a
+    session started inside one then loads no rules at all (measured)."""
+
+    def test_the_pattern_goes_into_the_local_settings(self, tmp_path):
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        assert _local_settings(tmp_path)["claudeMdExcludes"] == ["**/.worktrees/**"]
+
+    def test_not_into_the_committed_settings(self):
+        template = json.loads(read_verbatim(TEMPLATES_DIR / "settings.json"))
+        assert "claudeMdExcludes" not in template
+
+    def test_your_own_patterns_and_settings_stay(self, tmp_path):
+        write_verbatim(tmp_path / ".claude" / "settings.local.json",
+                       json.dumps({"claudeMdExcludes": ["**/vendor/**"],
+                                   "autoMemoryDirectory": "x"}))
+
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        data = _local_settings(tmp_path)
+        assert data["claudeMdExcludes"] == ["**/vendor/**", "**/.worktrees/**"]
+        assert data["autoMemoryDirectory"] == "x"
+
+    def test_a_second_run_adds_nothing(self, tmp_path):
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        assert _local_settings(tmp_path)["claudeMdExcludes"] == ["**/.worktrees/**"]
+
+    def test_dry_run_writes_nothing(self, tmp_path):
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=True)
+
+        assert not (tmp_path / ".claude" / "settings.local.json").exists()
+
+    def test_an_unreadable_file_is_not_touched(self, tmp_path, capsys):
+        path = tmp_path / ".claude" / "settings.local.json"
+        write_verbatim(path, "{ not json")
+
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        assert read_verbatim(path) == "{ not json"
+        assert "by hand" in capsys.readouterr().out
+
+    def test_the_install_sets_it(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(bootstrap, "install_beads", lambda pd, *a, **kw: True)
+        monkeypatch.setattr(bootstrap, "run_bd_doctor", lambda pd: None)
+        bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=True,
+            lang="en", force=False, upgrade=False, dry_run=False,
+        )
+
+        assert "**/.worktrees/**" in _local_settings(tmp_path)["claudeMdExcludes"]
+
+
 class TestProjectMemorySetting:
     def test_points_auto_memory_at_the_project(self, tmp_path):
         bootstrap.setup_project_memory(tmp_path, dry_run=False)

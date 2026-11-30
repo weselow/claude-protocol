@@ -2880,6 +2880,42 @@ def setup_project_memory(project_dir: Path, dry_run: bool, tracker=None) -> None
     print("  DONE")
 
 
+# A session that reads a file in .worktrees/<task> loads that copy's CLAUDE.md
+# and .claude/rules — the same rules a second time, 20-100k characters.
+# claudeMdExcludes stops it. It goes into settings.local.json, not the
+# committed settings.json: a worktree is a checkout, so a committed setting
+# travels into it, and a session started inside the worktree then loads no
+# rules at all (measured with Claude Code 2.1). settings.local.json stays out
+# of git, so the worktree has none.
+WORKTREE_EXCLUDE = "**/.worktrees/**"
+
+
+def exclude_worktree_rules(project_dir: Path, dry_run: bool) -> None:
+    """Add WORKTREE_EXCLUDE to claudeMdExcludes in settings.local.json."""
+    path = project_dir / ".claude" / "settings.local.json"
+    data = {}
+    if path.exists():
+        try:
+            data = json.loads(read_verbatim(path))
+            if not isinstance(data, dict):
+                raise ValueError("not an object")
+        except (OSError, ValueError) as e:
+            print(f"  - settings.local.json could not be read ({e}) — left as is;")
+            print(f'    add "claudeMdExcludes": ["{WORKTREE_EXCLUDE}"] by hand')
+            return
+    excludes = data.get("claudeMdExcludes", [])
+    if not isinstance(excludes, list):
+        print("  - claudeMdExcludes in settings.local.json is not a list — left as is")
+        return
+    if WORKTREE_EXCLUDE in excludes:
+        return
+    data["claudeMdExcludes"] = excludes + [WORKTREE_EXCLUDE]
+    if not dry_run:
+        write_verbatim(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    print(f"  - {_dry(dry_run)}settings.local.json: claudeMdExcludes -> "
+          f"{WORKTREE_EXCLUDE} (rules of worktrees are not loaded twice)")
+
+
 # ============================================================================
 # MAIN
 # ============================================================================
@@ -3123,6 +3159,7 @@ def bootstrap_project(
     setup_agents_md(project_dir, lang, dry_run, wanted=agents_md)
     setup_gitignore(installer)
     setup_project_memory(project_dir, dry_run, tracker)
+    exclude_worktree_rules(project_dir, dry_run)
     if previous != tracker.name and previous in TRACKERS:
         leave_tracker(TRACKERS[previous], project_dir, manifest, dry_run)
 
