@@ -21,7 +21,10 @@ Task(subagent_type="general-purpose", prompt="TASK_ID: {id}\n\n{кратко}")
 нашёл, а не открывает это заново.
 
 **Эпик** — дети заводятся с `parentIssue` на эпик, порядок между ними —
-`link_issues` (`depends on`). Раздать всех незаблокированных детей разом;
+`link_issues` (`targetIssueId: {LATER}, linkType: "depends on",
+issueToLinkId: {EARLIER}`). Раздать всех незаблокированных детей разом
+(`project: {YOUTRACK_PROJECT} #Unresolved has: -{depends on}`; детей, у которых
+все зависимости закрыты, запрос не покажет);
 повторять по мере готовности; эпик в `Done`, когда все влиты.
 
 **Размер задачи агенту** — одному агенту одна часть, которую можно проверить

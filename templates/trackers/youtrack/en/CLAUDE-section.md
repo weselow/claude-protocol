@@ -21,7 +21,10 @@ The investigation comment is the point: the implementer starts from what you
 already found instead of rediscovering it.
 
 **Epic** — children are created with `parentIssue` set to the epic and ordered
-with `link_issues` (`depends on`). Dispatch every unblocked child in parallel;
+with `link_issues` (`targetIssueId: {LATER}, linkType: "depends on",
+issueToLinkId: {EARLIER}`). Dispatch every unblocked child in parallel
+(`project: {YOUTRACK_PROJECT} #Unresolved has: -{depends on}`, which misses
+children whose dependencies are all closed);
 repeat as children land; set the epic to `Done` when all are merged.
 
 **Dispatch size** — one agent gets one reviewable piece. A task that spans a new

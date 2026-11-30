@@ -75,15 +75,19 @@ Plan finalized and confirmed, BEFORE implementation:
 
 - >3 files OR >1 domain (DB + API, backend + frontend) → epic with children:
   `create_issue` with `{"Type": "Epic"}`, then each child with
-  `parentIssue` set to the epic; order between children with `link_issues`,
-  `linkType: "depends on"`
+  `parentIssue` set to the epic; order between children with `link_issues`:
+  `targetIssueId: {LATER}, linkType: "depends on", issueToLinkId: {EARLIER}`
+  — `targetIssueId` is the child that waits, `issueToLinkId` the one it waits for
 - "and then", "after that", multiple steps in the description → several issues
 - >50 lines estimated → consider splitting
 - Otherwise → one issue
 
 Rule of thumb: 1 issue = 1 PR = 1 reviewable diff. Then `search_issues` with
 `project: {YOUTRACK_PROJECT} #Unresolved` to confirm the plan now lives in
-YouTrack and not just in context, and dispatch the children nothing blocks.
+YouTrack and not just in context. The children ready to dispatch:
+`project: {YOUTRACK_PROJECT} #Unresolved has: -{depends on}` — an issue whose
+dependencies are all closed still has the link, so it does not show up here;
+check those by hand.
 
 ### Status discipline
 
