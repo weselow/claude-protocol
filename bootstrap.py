@@ -2028,6 +2028,10 @@ def setup_agents_md(project_dir: Path, lang: str, dry_run: bool,
     """Put our block into AGENTS.md, or take it out when it is not wanted.
     Never fails the run: AGENTS.md is a courtesy to other tools."""
     dest = project_dir / "AGENTS.md"
+    if dest.is_symlink():
+        # Often a link to CLAUDE.md: writing would land in the file it points at.
+        print("  - AGENTS.md (kept — it is a link; our block is not written through it)")
+        return
     backup = (project_dir / ".claude" / ".upgrades" / _upgrade_timestamp()
               / "AGENTS.md")
     if wanted:
@@ -2706,7 +2710,7 @@ def bootstrap_project(
     project_dir: Path, project_name: str | None, with_rules: bool,
     lang: str, force: bool, upgrade: bool, dry_run: bool,
     keep_mine: bool = False, install_bd: bool = False,
-    project_only: bool = False, agents_md: bool = True,
+    project_only: bool = False, agents_md: bool | None = None,
 ) -> int:
     """Run bootstrap for a single project. Returns exit code (0 = success)."""
     if not dry_run:
@@ -2717,6 +2721,10 @@ def bootstrap_project(
     # --lang is optional, and the manifest remembers what was installed.
     manifest = load_manifest(project_dir)
     lang = lang or manifest.get("lang") or "en"
+    # The same for --no-agents-md: a later plain upgrade must not bring the
+    # block back. None means "no flag given".
+    if agents_md is None:
+        agents_md = manifest.get("agents_md", True)
 
     # A project that already has our files gets the cleanup pass even without
     # --upgrade. Skipping it leaves a half-migrated mix: new hooks installed
@@ -2807,6 +2815,7 @@ def bootstrap_project(
 
     manifest["version"] = pkg_version
     manifest["lang"] = lang
+    manifest["agents_md"] = agents_md
     manifest["installed_at"] = datetime.now(timezone.utc).isoformat()
     if not dry_run:
         try:
@@ -2855,6 +2864,7 @@ Next steps:
 
 def run_batch_upgrade(
     parent_dir: Path, with_rules: bool, lang: str, force: bool, dry_run: bool,
+    agents_md: bool | None = None,
 ) -> int:
     """Iterate direct subdirs of parent_dir that contain .beads/ and upgrade each."""
     if not parent_dir.exists() or not parent_dir.is_dir():
@@ -2882,7 +2892,7 @@ def run_batch_upgrade(
             rc = bootstrap_project(
                 project_dir=child, project_name=None, with_rules=with_rules,
                 lang=lang, force=force, upgrade=True, dry_run=dry_run,
-                keep_mine=not force,
+                keep_mine=not force, agents_md=agents_md,
             )
             if rc == 0:
                 upgraded += 1
@@ -3205,7 +3215,9 @@ def main():
     parser.add_argument("--install-beads", dest="install_bd", action="store_true", help="Install the beads CLI without asking (default: ask, and install nothing when nobody can answer)")
     parser.add_argument("--project-only", dest="project_only", action="store_true", help="Install only what a plugin cannot carry: beads, rules, CLAUDE.md. Hooks, agents and skills come from the plugin, and copies of them already in the project are removed")
     parser.add_argument("--shared-memory", dest="shared_memory", nargs="+", default=None, metavar="CHOICE", help="Shared memory for every project on this machine, the same answer as the question, without it: existing <url> | new | local | never. new creates a private <login>/claude-memory with gh; the folder is <config>/shared-memory")
-    parser.add_argument("--no-agents-md", dest="agents_md", action="store_false", help="Do not keep our block in AGENTS.md (the pointer to CLAUDE.md for Codex, Cursor and other tools); an existing block is taken out, the rest of the file is kept")
+    agents = parser.add_mutually_exclusive_group()
+    agents.add_argument("--no-agents-md", dest="agents_md", action="store_false", default=None, help="Do not keep our block in AGENTS.md (the pointer to CLAUDE.md for Codex, Cursor and other tools); an existing block is taken out, the rest of the file is kept. Remembered: later upgrades keep it out")
+    agents.add_argument("--agents-md", dest="agents_md", action="store_true", default=None, help="Put our AGENTS.md block back after --no-agents-md (the default for a new install)")
     parser.add_argument("--all", dest="all_parent", default=None, metavar="PARENT_DIR", help="Batch upgrade: iterate direct subdirs of PARENT_DIR that contain .beads/. Implies --upgrade.")
     args = parser.parse_args()
     try:
@@ -3218,7 +3230,7 @@ def main():
         parent = Path(args.all_parent).resolve()
         rc = run_batch_upgrade(
             parent_dir=parent, with_rules=args.with_rules, lang=args.lang,
-            force=args.force, dry_run=args.dry_run,
+            force=args.force, dry_run=args.dry_run, agents_md=args.agents_md,
         )
         # A batch has nobody to answer, even on a terminal: the flag or a hint.
         if rc == 0:

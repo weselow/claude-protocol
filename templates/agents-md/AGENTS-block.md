@@ -21,5 +21,6 @@ file it names yourself.
 Hooks do not run here. In Claude Code they check the completion report, block
 dangerous commands and list the open tasks when a session starts. In this tool
 none of that happens, so the rules are only a request — keep to them yourself.
+In Claude Code itself, ignore this block: the hooks and CLAUDE.md already apply.
 
 <!-- claude-protocol:agents-md:end -->

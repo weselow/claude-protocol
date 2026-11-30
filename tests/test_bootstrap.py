@@ -5398,6 +5398,14 @@ class TestAgentsMdTemplates:
     def test_cli_help_lists_the_opt_out(self):
         cli = (Path(__file__).parent.parent / "scripts" / "cli.js").read_text(encoding="utf-8")
         assert "--no-agents-md" in cli
+        assert "--agents-md " in cli
+
+    @pytest.mark.parametrize("name, ignore", [
+        ("AGENTS-block.md", "In Claude Code itself, ignore this block"),
+        ("AGENTS-block-ru.md", "В самом Claude Code этот блок можно пропустить"),
+    ])
+    def test_tells_claude_code_to_skip_it(self, name, ignore):
+        assert ignore in read_verbatim(TEMPLATES_DIR / "agents-md" / name)
 
 
 class TestAgentsMdInstall:
@@ -5482,6 +5490,62 @@ class TestAgentsMdRemoval:
     def test_opting_out_without_a_file_creates_none(self, tmp_path, monkeypatch):
         _run_bootstrap(tmp_path, monkeypatch, agents_md=False)
         assert not (tmp_path / "AGENTS.md").exists()
+
+    def test_a_later_plain_upgrade_keeps_it_out(self, tmp_path, monkeypatch):
+        _run_bootstrap(tmp_path, monkeypatch)
+        _run_bootstrap(tmp_path, monkeypatch, agents_md=False)
+        _run_bootstrap(tmp_path, monkeypatch, upgrade=True)
+        assert not (tmp_path / "AGENTS.md").exists()
+        assert load_manifest(tmp_path)["agents_md"] is False
+
+    def test_opting_back_in_brings_it_back_for_good(self, tmp_path, monkeypatch):
+        _run_bootstrap(tmp_path, monkeypatch, agents_md=False)
+        _run_bootstrap(tmp_path, monkeypatch, agents_md=True)
+        assert AGENTS_BEGIN in read_verbatim(tmp_path / "AGENTS.md")
+        (tmp_path / "AGENTS.md").unlink()
+        _run_bootstrap(tmp_path, monkeypatch, upgrade=True)
+        assert AGENTS_BEGIN in read_verbatim(tmp_path / "AGENTS.md")
+
+    @pytest.mark.parametrize("flag, kept", [(False, False), (True, True), (None, True)])
+    def test_batch_upgrade_passes_the_choice_on(self, tmp_path, monkeypatch, flag, kept):
+        child = tmp_path / "proj"
+        (child / ".beads").mkdir(parents=True)
+        _run_bootstrap(child, monkeypatch)
+        assert bootstrap.run_batch_upgrade(tmp_path, True, "en", False, False,
+                                           agents_md=flag) == 0
+        assert (child / "AGENTS.md").exists() == kept
+
+    @pytest.mark.parametrize("argv, expected", [
+        ([], None), (["--no-agents-md"], False), (["--agents-md"], True)])
+    def test_all_takes_the_flag_from_the_command_line(self, tmp_path, monkeypatch,
+                                                      argv, expected):
+        seen = {}
+        monkeypatch.setattr(bootstrap, "run_batch_upgrade",
+                            lambda **kw: seen.update(kw) or 0)
+        monkeypatch.setattr(bootstrap, "setup_shared_memory", lambda *a, **kw: 0)
+        monkeypatch.setattr(sys, "argv", ["bootstrap.py", "--all", str(tmp_path)] + argv)
+        with pytest.raises(SystemExit):
+            bootstrap.main()
+        assert seen["agents_md"] is expected
+
+
+class TestAgentsMdSymlink:
+    """An AGENTS.md that links elsewhere - often to CLAUDE.md - is not ours to
+    write through: the edit would land in the file it points at. Mocked,
+    because creating a real link on Windows needs a privilege (WinError 1314)."""
+    MINE = "pretend this is CLAUDE.md\n"
+
+    def test_a_linked_agents_md_is_left_alone(self, tmp_path, monkeypatch, capsys):
+        write_verbatim(tmp_path / "AGENTS.md", self.MINE)
+        real = Path.is_symlink
+        monkeypatch.setattr(Path, "is_symlink",
+                            lambda self: self.name == "AGENTS.md" or real(self))
+        for wanted in (True, False):
+            bootstrap.setup_agents_md(tmp_path, "en", False, wanted=wanted)
+            assert read_verbatim(tmp_path / "AGENTS.md") == self.MINE
+        out = capsys.readouterr().out
+        assert out.count("AGENTS.md (kept — it is a link") == 2
+        assert not _agents_md_backups(tmp_path)
 
 
 class TestMarkedBlockHelpers:
