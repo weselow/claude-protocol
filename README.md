@@ -59,6 +59,7 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+- **AGENTS.md for Codex, Cursor and other tools** — init, upgrade and the plugin's `/claude-protocol:init` put a marked block into the project's `AGENTS.md`: a short pointer, not a copy of the rules. It tells the tool to read `CLAUDE.md`, every `.claude/rules/*.md` and `.memory/MEMORY.md`, and to write memory by the "Memory: where to write" block in `~/.claude/CLAUDE.md` — in plain words, because Codex does not follow `@` imports. It also says hooks do not run there. Your own text outside the markers is never touched, the file is backed up to `.claude/.upgrades/<timestamp>/` before each change, and a rerun adds nothing. `--no-agents-md` takes the block out and is remembered; `--agents-md` puts it back. An `AGENTS.md` that is a link (say, to `CLAUDE.md`) is left alone. GLM used through Claude Code (a swapped model address) reads `CLAUDE.md` itself and needs no `AGENTS.md`.
 - **The CLAUDE.md template: one agent per reviewable piece, a fresh agent per review round** — a task spanning a new page, shared code, a merge flow and a mobile layout is an epic of 3–4 beads, one agent each. Fixes after the first review go to a fresh agent with a short brief (what is done, the open R-findings, the branch and worktree), not back to the same agent, whose context only grows; after 2–3 rounds the final pass goes to a fresh reviewer too. Found when one implementer's context reached 773k tokens over three review rounds.
 - **Closing a session offers to move this session's lessons to shared memory; upgrade names `memory-sort`** — the "Memory: where to write" block in `~/.claude/CLAUDE.md` now says: when the user says to close the session and it put entries into project memory that will help in another project, offer to move them to shared memory — only entries from this session; the older memory is the `memory-sort` skill's job. The block updates on the next upgrade. When upgrade imports new facts from bd memory, it ends with one line naming the skill: `/claude-protocol:memory-sort` with the plugin, `/memory-sort` otherwise; nothing new imported — no line.
 - **`memory-sort` skill: what in project memory belongs in shared memory** — `/memory-sort` (`/claude-protocol:memory-sort` with the plugin), or just "sort the memory". It reads the project's `.memory/` (the main checkout's, also from a worktree), applies the route test of the "Memory: where to write" block and proposes a numbered "move to shared" list with a reason per file; facts imported from bd are marked. Files holding passwords, tokens or keys are listed apart and never moved. Only what the user confirms moves — file, index line and all — and a fact the shared memory already has is merged or dropped instead of copied. Then the shared memory is committed and pushed. Hundreds of files go in batches of about 30. No shared memory set up — it says so and prints the `--shared-memory` flag.
@@ -338,13 +339,14 @@ Full details: [docs/decisions-en.md](docs/decisions-en.md)
   settings.local.json       # autoMemoryDirectory → .memory
   .manifest.json            # File hashes for safe upgrades
 CLAUDE.md                   # Orchestrator instructions
+AGENTS.md                   # Pointer to CLAUDE.md for Codex, Cursor and others
 .beads/                     # Task database
 .memory/                    # Project memory: MEMORY.md + a file per fact
 ~/.claude/shared-memory/    # Shared memory, one per machine (optional)
 ```
 
 That is the `npx` install. As a plugin, only `rules/`, `settings.local.json`,
-`.manifest.json`, `CLAUDE.md`, `.beads/` and `.memory/` land in the project —
+`.manifest.json`, `CLAUDE.md`, `AGENTS.md`, `.beads/` and `.memory/` land in the project —
 the hooks, the agents and the skills stay in the plugin, which is what lets them update on their own.
 
 ### Safe for existing projects — and for upgrades
@@ -354,6 +356,7 @@ First install and re-install use the same command: `npx claude-protocol init`.
 - **Hooks** — always updated to the latest version (enforcement code). Only files we ship are replaced; a hook of your own is untouched.
 - **Rules, agents and skills** — updated only if you haven't modified them. A file you edited becomes a question; the version you don't pick is kept under `.claude/.upgrades/`. Files of your own inside a skill directory are never touched.
 - **CLAUDE.md** — only the block between `<!-- claude-protocol:begin -->` and `<!-- claude-protocol:end -->` is ours, and only that block is refreshed. Your overview, tech stack and current state are never touched.
+- **AGENTS.md** — the same: only the block between `<!-- claude-protocol:agents-md:begin -->` and `<!-- claude-protocol:agents-md:end -->` is ours. The file is backed up to `.claude/.upgrades/<timestamp>/` before each change.
 - **settings.json** — hooks merged by event type. Your existing hooks stay.
 - **.gitignore** — missing entries appended. Nothing removed.
 
@@ -515,6 +518,8 @@ source ends up supplying the hooks.
 | `--keep-mine` | Keep your version of every file you edited, no questions asked |
 | `--install-beads` | Install the beads CLI without asking (default: ask, and install nothing when nobody can answer) |
 | `--project-only` | Install only what a plugin cannot carry — beads, rules, CLAUDE.md, project memory (`.memory/`, `settings.local.json`) — and hand hooks, agents and skills over to the plugin. This is what `/claude-protocol:init` runs |
+| `--no-agents-md` | Do not keep our block in `AGENTS.md`; an existing block is taken out, the rest of the file stays. Remembered: later upgrades, `--all` included, keep it out |
+| `--agents-md` | Put the `AGENTS.md` block back after `--no-agents-md` |
 | `--shared-memory CHOICE` | Shared memory for every project on this machine, answered without the question: `existing <url>`, `new` (private `<login>/claude-memory` via gh), `local` (folder without git), `never`. Asked once per machine; the answer is kept in `~/.claude/claude-protocol.json` |
 
 ### Local development (before npm publish)
@@ -727,6 +732,9 @@ A: Project memory is `.memory/` in the project: a private repository commits it,
 
 **Q: I answered "not now". How do I set up shared memory later?**
 A: The question is not asked again, but the flag works: `npx claude-protocol init --shared-memory new` (or `existing <url>`, `local`). Once shared memory is set up, the flag is ignored.
+
+**Q: Does this work in Codex, Cursor or another tool that reads `AGENTS.md`?**
+A: Partly. Our block in `AGENTS.md` tells such a tool to read `CLAUDE.md`, the rules and the project memory, so it gets the same instructions. Hooks are a Claude Code feature and do not run there: no completion-report check, no bash-guard bans, no task list at session start. The rules stay a request the model may skip. GLM used through Claude Code (only the model address is swapped) is a different case: Claude Code reads `CLAUDE.md` and runs the hooks as usual, and `AGENTS.md` is not needed.
 
 **Q: What happened to `bd remember`?**
 A: The rules no longer use it. Lessons go to project or shared memory, as the block in `~/.claude/CLAUDE.md` says; that block is written once shared memory is set up, and without it lessons go to project memory. init and upgrade copy every `bd memories` entry into `.memory/`; bd keeps its own copy as a backup.

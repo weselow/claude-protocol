@@ -1756,6 +1756,68 @@ def splice(text: str, span: tuple, region: str) -> str:
     return text[:span[0]] + _in_style_of(text, region) + text[span[1]:]
 
 
+# A file only partly ours — the user's CLAUDE.md, the project's AGENTS.md —
+# carries one marked block, and these three are the whole of how it is put in,
+# refreshed and taken out. Everything outside the markers is never touched.
+
+def with_block(current: str, block: str, begin_re, end_re) -> str | None:
+    """`current` with our block in it: the old one replaced, or the block
+    appended. None when a begin marker has no end — replacing then could
+    swallow the rest of the file."""
+    span = marked_span(current, begin_re, end_re)
+    if span:
+        return splice(current, span, block)
+    if begin_re.search(current):
+        return None
+    if not current.strip():
+        return block + "\n"
+    return current.rstrip("\r\n") + _in_style_of(current, "\n\n" + block + "\n")
+
+
+def without_block(current: str, begin_re, end_re) -> str | None:
+    """`current` with our block taken out — with_block in reverse. Unchanged
+    when there is no block, "" when nothing else was there, None when a begin
+    marker has no end."""
+    span = marked_span(current, begin_re, end_re)
+    if not span:
+        return None if begin_re.search(current) else current
+    before = current[:span[0]].rstrip("\r\n")
+    after = current[span[1]:].lstrip("\r\n")
+    if not before.strip() and not after.strip():
+        return ""
+    if not before.strip():
+        return after
+    nl = "\r\n" if "\r\n" in current else "\n"
+    return before + nl + (nl + after if after.strip() else "")
+
+
+def edit_marked_file(dest: Path, change, backup: Path, dry_run: bool) -> tuple:
+    """Apply change(current text) to dest. Returns (outcome, backup or None);
+    outcome is "not a file", "not utf-8", "unbalanced" (change gave None),
+    "unchanged" or "written". The previous text goes to `backup` before any
+    write, and an empty result deletes the file."""
+    if dest.exists() and not dest.is_file():
+        return "not a file", None
+    try:
+        current = read_verbatim(dest) if dest.exists() else ""
+    except UnicodeDecodeError:
+        return "not utf-8", None
+    text = change(current)
+    if text is None:
+        return "unbalanced", None
+    if text == current:
+        return "unchanged", None
+    kept = backup if current and not dry_run else None
+    if not dry_run:
+        if kept:
+            write_verbatim(backup, current)
+        if text:
+            write_verbatim(dest, text)
+        else:
+            dest.unlink()
+    return "written", kept
+
+
 def _claude_md_plan(current: str, region: str, manifest: dict):
     """What to write over an existing CLAUDE.md, or None when we cannot tell.
 
@@ -1941,6 +2003,56 @@ def copy_settings_and_claude_md(project_name: str,
         update_claude_md(template_text, installer)
 
     print("  DONE")
+
+
+# ============================================================================
+# AGENTS.md — a pointer for tools that never read CLAUDE.md
+# ============================================================================
+# Codex, Cursor and the like read AGENTS.md. Our block there only tells them
+# which files hold the instructions, in plain words: they do not follow @
+# imports. The rest of AGENTS.md is the project's, as in CLAUDE.md.
+
+_AGENTS_BEGIN_RE = re.compile(r"<!--\s*claude-protocol:agents-md:begin\b.*?-->",
+                              re.DOTALL)
+_AGENTS_END_RE = re.compile(r"<!--\s*claude-protocol:agents-md:end\s*-->")
+
+
+def agents_md_block(lang: str) -> str:
+    """Our marked block for AGENTS.md, markers included."""
+    name = "AGENTS-block-ru.md" if lang == "ru" else "AGENTS-block.md"
+    return _lf(read_verbatim(TEMPLATES_DIR / "agents-md" / name)).strip("\n")
+
+
+def setup_agents_md(project_dir: Path, lang: str, dry_run: bool,
+                    wanted: bool = True) -> None:
+    """Put our block into AGENTS.md, or take it out when it is not wanted.
+    Never fails the run: AGENTS.md is a courtesy to other tools."""
+    dest = project_dir / "AGENTS.md"
+    if dest.is_symlink():
+        # Often a link to CLAUDE.md: writing would land in the file it points at.
+        print("  - AGENTS.md (kept — it is a link; our block is not written through it)")
+        return
+    backup = (project_dir / ".claude" / ".upgrades" / _upgrade_timestamp()
+              / "AGENTS.md")
+    if wanted:
+        block = agents_md_block(lang)
+        change = lambda cur: with_block(cur, block, _AGENTS_BEGIN_RE, _AGENTS_END_RE)
+    else:
+        change = lambda cur: without_block(cur, _AGENTS_BEGIN_RE, _AGENTS_END_RE)
+    existed = dest.is_file()
+    outcome, kept = edit_marked_file(dest, change, backup, dry_run)
+    if outcome in ("not a file", "not utf-8"):
+        print(f"  - AGENTS.md (kept — it is {outcome})")
+    elif outcome == "unbalanced":
+        print("  - AGENTS.md (kept — our begin marker has no end; fix or remove "
+              "the marker and run again)")
+    elif outcome == "written":
+        did = ("block removed" if not wanted
+               else "block refreshed" if existed else "created")
+        print(f"  - {_dry(dry_run)}AGENTS.md ({did})")
+        if kept:
+            print(f"    Previous version saved to: "
+                  f"{kept.relative_to(project_dir).as_posix()}")
 
 
 def _gitignore_key(line: str) -> str:
@@ -2598,7 +2710,7 @@ def bootstrap_project(
     project_dir: Path, project_name: str | None, with_rules: bool,
     lang: str, force: bool, upgrade: bool, dry_run: bool,
     keep_mine: bool = False, install_bd: bool = False,
-    project_only: bool = False,
+    project_only: bool = False, agents_md: bool | None = None,
 ) -> int:
     """Run bootstrap for a single project. Returns exit code (0 = success)."""
     if not dry_run:
@@ -2609,6 +2721,10 @@ def bootstrap_project(
     # --lang is optional, and the manifest remembers what was installed.
     manifest = load_manifest(project_dir)
     lang = lang or manifest.get("lang") or "en"
+    # The same for --no-agents-md: a later plain upgrade must not bring the
+    # block back. None means "no flag given".
+    if agents_md is None:
+        agents_md = manifest.get("agents_md", True)
 
     # A project that already has our files gets the cleanup pass even without
     # --upgrade. Skipping it leaves a half-migrated mix: new hooks installed
@@ -2673,6 +2789,7 @@ def bootstrap_project(
     copy_rules_and_skills(with_rules, lang, installer, with_skills=not project_only)
     copy_settings_and_claude_md(resolved_name, installer,
                                 with_settings=not project_only, lang=lang)
+    setup_agents_md(project_dir, lang, dry_run, wanted=agents_md)
     setup_gitignore(installer)
     setup_project_memory(project_dir, dry_run)
 
@@ -2698,6 +2815,7 @@ def bootstrap_project(
 
     manifest["version"] = pkg_version
     manifest["lang"] = lang
+    manifest["agents_md"] = agents_md
     manifest["installed_at"] = datetime.now(timezone.utc).isoformat()
     if not dry_run:
         try:
@@ -2746,6 +2864,7 @@ Next steps:
 
 def run_batch_upgrade(
     parent_dir: Path, with_rules: bool, lang: str, force: bool, dry_run: bool,
+    agents_md: bool | None = None,
 ) -> int:
     """Iterate direct subdirs of parent_dir that contain .beads/ and upgrade each."""
     if not parent_dir.exists() or not parent_dir.is_dir():
@@ -2773,7 +2892,7 @@ def run_batch_upgrade(
             rc = bootstrap_project(
                 project_dir=child, project_name=None, with_rules=with_rules,
                 lang=lang, force=force, upgrade=True, dry_run=dry_run,
-                keep_mine=not force,
+                keep_mine=not force, agents_md=agents_md,
             )
             if rc == 0:
                 upgraded += 1
@@ -2973,44 +3092,30 @@ def shared_memory_block(lang: str, dest: Path) -> str:
     return text.replace("{{SHARED_MEMORY}}", _memory_reference(dest))
 
 
-def _user_claude_md_text(current: str, block: str) -> str | None:
-    """The user's CLAUDE.md with our block in it, or None when a begin marker
-    has no end — replacing then could swallow the rest of their file."""
-    span = marked_span(current, _SHARED_BEGIN_RE, _SHARED_END_RE)
-    if span:
-        return splice(current, span, block)
-    if _SHARED_BEGIN_RE.search(current):
-        return None
-    if not current.strip():
-        return block + "\n"
-    return current.rstrip("\r\n") + _in_style_of(current, "\n\n" + block + "\n")
-
-
 def update_user_claude_md(block: str, dry_run: bool) -> bool:
     """Put our block into <config>/CLAUDE.md. Backs the file up before any
     change; never touches a line outside our markers. False on refusal."""
     dest = _claude_config_dir() / "CLAUDE.md"
-    if dest.exists() and not dest.is_file():
-        print(f"  ERROR: {dest} is not a file — left alone")
+    backup = (_claude_config_dir() / "claude-protocol-backups"
+              / _upgrade_timestamp() / "CLAUDE.md")
+    existed = dest.is_file()
+    outcome, kept = edit_marked_file(
+        dest, lambda cur: with_block(cur, block, _SHARED_BEGIN_RE, _SHARED_END_RE),
+        backup, dry_run)
+    if outcome in ("not a file", "not utf-8"):
+        print(f"  ERROR: {dest} is {outcome} — left alone")
         return False
-    current = read_verbatim(dest) if dest.exists() else ""
-    text = _user_claude_md_text(current, block)
-    if text is None:
+    if outcome == "unbalanced":
         print(f"  ERROR: {dest} has our begin marker without the end one — "
               "left alone. Fix or remove the marker and run again.")
         return False
-    if text == current:
+    if outcome == "unchanged":
         print(f"  - {dest} (up to date)")
         return True
-    if not dry_run:
-        if current:
-            backup = (_claude_config_dir() / "claude-protocol-backups"
-                      / _upgrade_timestamp() / "CLAUDE.md")
-            write_verbatim(backup, current)
-            print(f"  - backup: {backup}")
-        write_verbatim(dest, text)
+    if kept:
+        print(f"  - backup: {kept}")
     print(f"  - {_dry(dry_run)}{dest} (shared memory block "
-          f"{'refreshed' if current else 'written'})")
+          f"{'refreshed' if existed else 'written'})")
     return True
 
 
@@ -3110,6 +3215,9 @@ def main():
     parser.add_argument("--install-beads", dest="install_bd", action="store_true", help="Install the beads CLI without asking (default: ask, and install nothing when nobody can answer)")
     parser.add_argument("--project-only", dest="project_only", action="store_true", help="Install only what a plugin cannot carry: beads, rules, CLAUDE.md. Hooks, agents and skills come from the plugin, and copies of them already in the project are removed")
     parser.add_argument("--shared-memory", dest="shared_memory", nargs="+", default=None, metavar="CHOICE", help="Shared memory for every project on this machine, the same answer as the question, without it: existing <url> | new | local | never. new creates a private <login>/claude-memory with gh; the folder is <config>/shared-memory")
+    agents = parser.add_mutually_exclusive_group()
+    agents.add_argument("--no-agents-md", dest="agents_md", action="store_false", default=None, help="Do not keep our block in AGENTS.md (the pointer to CLAUDE.md for Codex, Cursor and other tools); an existing block is taken out, the rest of the file is kept. Remembered: later upgrades keep it out")
+    agents.add_argument("--agents-md", dest="agents_md", action="store_true", default=None, help="Put our AGENTS.md block back after --no-agents-md (the default for a new install)")
     parser.add_argument("--all", dest="all_parent", default=None, metavar="PARENT_DIR", help="Batch upgrade: iterate direct subdirs of PARENT_DIR that contain .beads/. Implies --upgrade.")
     args = parser.parse_args()
     try:
@@ -3122,7 +3230,7 @@ def main():
         parent = Path(args.all_parent).resolve()
         rc = run_batch_upgrade(
             parent_dir=parent, with_rules=args.with_rules, lang=args.lang,
-            force=args.force, dry_run=args.dry_run,
+            force=args.force, dry_run=args.dry_run, agents_md=args.agents_md,
         )
         # A batch has nobody to answer, even on a terminal: the flag or a hint.
         if rc == 0:
@@ -3136,6 +3244,7 @@ def main():
         with_rules=args.with_rules, lang=args.lang, force=args.force,
         upgrade=args.upgrade, dry_run=args.dry_run, keep_mine=args.keep_mine,
         install_bd=args.install_bd, project_only=args.project_only,
+        agents_md=args.agents_md,
     )
     if rc == 0:
         rc = setup_shared_memory(
