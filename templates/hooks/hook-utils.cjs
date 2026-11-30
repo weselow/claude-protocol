@@ -731,16 +731,31 @@ function registrySaysActive(projectDir) {
   return false;
 }
 
+// The trackers a project can track its work in, tried in this order. Each is
+// a file tracker-<name>.cjs next to this one; tracker-beads.cjs lists what a
+// tracker supplies.
+const TRACKERS = ['beads'];
+
 /**
- * True when the project being worked on tracks its work in beads.
+ * The tracker this project uses, or null when it uses none of ours.
  *
  * The plugin's hooks run in every project it is enabled for. Everything these
- * hooks enforce — bead lifecycle, worktree isolation, the completion report —
- * is meaningless where there is no .beads/, and refusing `git commit
- * --no-verify` in someone's unrelated repository is not our call to make.
+ * hooks enforce — task lifecycle, worktree isolation, the completion report —
+ * is meaningless where there is no tracker, so a hook that gets null stands
+ * down. Required here, not at the top: a tracker requires this file itself.
  */
-function hasBeads() {
-  return fs.existsSync(path.join(getProjectDir(), '.beads'));
+function selectTracker() {
+  const projectDir = getProjectDir();
+  for (const name of TRACKERS) {
+    const tracker = require(`./tracker-${name}.cjs`);
+    if (tracker.detect(projectDir)) return tracker;
+  }
+  return null;
+}
+
+/** The tracker a project gets when it has none yet: the first of TRACKERS. */
+function defaultTracker() {
+  return require(`./tracker-${TRACKERS[0]}.cjs`);
 }
 
 // ---------------------------------------------------------------------------
@@ -836,38 +851,6 @@ function splitCommandSegments(command) {
   segments.push(current);
 
   return segments.map(s => s.trim()).filter(Boolean);
-}
-
-// ---------------------------------------------------------------------------
-// Subagent detection
-// ---------------------------------------------------------------------------
-
-/**
- * Detect whether the current tool call originates from a subagent.
- * Subagents get full tool access — orchestrator restrictions don't apply.
- *
- * Checks transcript_path + tool_use_id against the subagents directory.
- * Returns false on any error (fail-open: treat as orchestrator).
- */
-function isSubagent(input) {
-  const transcriptPath = getField(input, 'transcript_path');
-  const toolUseId = getField(input, 'tool_use_id');
-  if (!transcriptPath || !toolUseId) return false;
-
-  const sessionDir = transcriptPath.replace(/\.jsonl$/, '');
-  const subagentsDir = path.join(sessionDir, 'subagents');
-
-  try {
-    const files = fs.readdirSync(subagentsDir)
-      .filter(f => f.startsWith('agent-') && f.endsWith('.jsonl'));
-    for (const f of files) {
-      const content = fs.readFileSync(path.join(subagentsDir, f), 'utf8');
-      if (content.includes(`"id":"${toolUseId}"`)) return true;
-    }
-  } catch {
-    // No subagents dir or read error — treat as orchestrator
-  }
-  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1063,14 +1046,14 @@ module.exports = {
   samePath,
   pluginActiveHere,
   leftoverProjectHooks,
-  hasBeads,
+  selectTracker,
+  defaultTracker,
   readOwnVersion,
   updateNotice,
   parseBeadId,
   parseEpicId,
   containsPathSegment,
   splitCommandSegments,
-  isSubagent,
   logError,
   runHook,
   claudeConfigDir,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// SubagentStop: a subagent that files a bead completion report may stop only
+// SubagentStop: a subagent that files a task completion report may stop only
 // when the report matches the facts — every checklist item ticked, the
 // worktree it names committed clean, and its branch on origin at the same
 // commit. Anything else is not a report, and the hook stays out of the way.
@@ -21,15 +21,16 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  readStdinJSON, getField, approve, block, hasBeads,
+  readStdinJSON, getField, approve, block, selectTracker,
   execCommand, getProjectDir, runHook,
 } = require('./hook-utils.cjs');
 
-// A report marker opens a line. Anything but a letter or a digit may stand in
+// A report marker opens a line: BEAD <id> COMPLETE, or TASK <id> COMPLETE,
+// which is the same for every tracker. Anything but a letter or a digit may stand in
 // front of it — a heading mark, bold, a backtick, an emoji — and between its
 // parts: "BEAD `x` COMPLETE", "BEAD: x — COMPLETE". A marker inside a
 // sentence, or one whose id is a placeholder ({BEAD_ID}, <id>), is not a report.
-const REPORT = /^[^\p{L}\p{N}]*BEAD[^\p{L}\p{N}{<]+([\p{L}\p{N}][\p{L}\p{N}._-]*)[^\p{L}\p{N}{}<>]+COMPLETE/u;
+const REPORT = /^[^\p{L}\p{N}]*(?:BEAD|TASK)[^\p{L}\p{N}{<]+([\p{L}\p{N}][\p{L}\p{N}._-]*)[^\p{L}\p{N}{}<>]+COMPLETE/u;
 // A checklist item: "- [x]", "* [ ]", "+ [✅]", "1. [  ]", "2) [✔️]". The box
 // holds one character at most, so a markdown link "- [a](url)" is not one.
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\[(\s*|[^\s\]]\uFE0F?)\](?=\s|$)/u;
@@ -49,10 +50,11 @@ const RETRY = 'Put the path of the worktree you actually worked in on the Worktr
 runHook('validate-completion', () => {
   const input = readStdinJSON();
 
-  // Every check here is about the bead lifecycle. As a plugin this runs after
-  // every subagent in every project, and a project without .beads/ has no
+  // Every check here is about the task lifecycle. As a plugin this runs after
+  // every subagent in every project, and a project without a tracker has no
   // lifecycle to verify.
-  if (!hasBeads()) approve();
+  const tracker = selectTracker();
+  if (!tracker) approve();
   // Already sent back once: let it go rather than argue in a loop.
   if (getField(input, 'stop_hook_active') === true) approve();
 
@@ -63,7 +65,7 @@ runHook('validate-completion', () => {
   const at = lines.findIndex(line => REPORT.test(line));
   if (at < 0) approve();
 
-  verifyChecklist(lines, at);
+  verifyChecklist(lines, at, tracker);
   const worktree = resolveWorktree(lines, at);
   verifyLinkedWorktree(worktree);
   verifyCommitted(worktree);
@@ -164,10 +166,10 @@ function fromGitBash(text) {
 // ---------------------------------------------------------------------------
 
 /** Block unless the report has a Checklist: with items, every one ticked. */
-function verifyChecklist(lines, at) {
-  const beadId = REPORT.exec(lines[at])[1];
+function verifyChecklist(lines, at, tracker) {
+  const taskId = REPORT.exec(lines[at])[1];
   const label = findLabel(lines, at, 'Checklist');
-  const fill = `Re-read the requirements with \`bd show ${beadId}\` and list them, ` +
+  const fill = `Re-read the requirements with \`${tracker.showCommand(taskId)}\` and list them, ` +
     'one line each:\nChecklist:\n- [x] requirement 1\n- [x] requirement 2';
   if (!label) block(`The completion report has no Checklist:.\n\n${fill}`);
   const marks = checklistMarks(lines, label);
@@ -177,7 +179,7 @@ function verifyChecklist(lines, at) {
     block(
       `The Checklist has ${open} unchecked item(s).\n\n` +
       'Finish them and tick them before reporting COMPLETE. If a requirement ' +
-      'cannot be met, say why in a bead comment instead of reporting COMPLETE.'
+      'cannot be met, say why in a task comment instead of reporting COMPLETE.'
     );
   }
 }
