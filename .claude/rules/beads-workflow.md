@@ -114,6 +114,9 @@ All of it, in order:
    Summary: [1 sentence]
    Found along the way: [one line, or no line at all]
    ```
+   Nothing after it but decisions the orchestrator should check, one line
+   each. The details are in the commits and `bd comments`; every line you
+   return stays in the orchestrator's context for the rest of its session.
 
 ## Banned
 

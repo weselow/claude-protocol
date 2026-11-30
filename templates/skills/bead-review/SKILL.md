@@ -18,9 +18,15 @@ implementer or a lead fills in to ask for a review.
 
 Unless the request says otherwise:
 
-- Deliver the report in the conversation; as a subagent, in your final message
-  to whoever dispatched you. Post it as a PR or bead comment only when asked
-  to, and then post the same text.
+- Deliver the report in the conversation. Post it as a PR or bead comment
+  only when asked to, and then post the same text.
+- As a subagent reviewing a bead, post the full report as a bead comment
+  (`bd comments add`) and return a short one to whoever dispatched you: at
+  most 15 lines — verdict, head SHA, one line per finding (id, severity, what,
+  `path:line`), and where the full report is. Every line you return stays in
+  the lead's context for the rest of its session; the full report is one
+  `bd comments` away. No bead to post on — the full report is your final
+  message.
 - Change nothing: no edits, commits, pushes or rebases, no switching branches
   in someone's working copy. Running tests and reproductions is fine; leave
   the tree as you found it: `git status --short` prints the same before and
