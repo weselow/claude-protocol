@@ -43,11 +43,12 @@ function makeInput(command) {
 
 describe('bash-guard hook', () => {
   describe('git safety', () => {
-    it('denies git commit --no-verify', () => {
+    // Claude Code's own instructions already say not to skip hooks, and the
+    // ban never reached agents anyway: it is gone.
+    it('allows git commit --no-verify', () => {
       const result = runHook(makeInput('git commit --no-verify -m "skip hooks"'));
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('deny');
-      expect(result.stdout).toContain('--no-verify');
+      expect(result.stdout).toBe('');
     });
 
     it('allows normal git commit', () => {
@@ -86,6 +87,31 @@ describe('bash-guard hook', () => {
     it('allows git worktree prune', () => {
       const result = runHook(makeInput('git worktree prune'));
       expect(result.exitCode).toBe(0);
+      expect(result.stdout).toBe('');
+    });
+
+    // Options git takes before the subcommand. Agents reach for `git -C <abs
+    // path>` because their working directory resets between calls.
+    it.each([
+      'git -C .. worktree add ../y',
+      'git -C "M:/my dir" worktree add ../y',
+      'git -c core.autocrlf=false worktree add ../y',
+      'git --git-dir=.git worktree add ../y',
+      'git --work-tree . worktree add ../y',
+      'git --no-pager -P worktree add ../y',
+      'git -C .. -c a=b --no-optional-locks worktree add ../y',
+    ])('denies git worktree add behind global options: %s', (command) => {
+      const result = runHook(makeInput(command));
+      expect(result.stdout).toContain('deny');
+      expect(result.stdout).toContain('bd worktree create');
+    });
+
+    it.each([
+      'git -C .. worktree remove --force ../y',
+      // -C takes the next word as a directory: this is `git add file`.
+      'git -C worktree add file',
+    ])('allows %s', (command) => {
+      const result = runHook(makeInput(command));
       expect(result.stdout).toBe('');
     });
 
@@ -153,7 +179,7 @@ describe('bash-guard hook', () => {
     it('reads command from env var when present', () => {
       const result = runHook(
         { tool_name: 'Bash' },
-        { CLAUDE_TOOL_INPUT: JSON.stringify({ command: 'git commit --no-verify' }) }
+        { CLAUDE_TOOL_INPUT: JSON.stringify({ command: 'git worktree add ../x' }) }
       );
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('deny');
@@ -161,13 +187,6 @@ describe('bash-guard hook', () => {
   });
 
   describe('command chains', () => {
-    it('denies git commit --no-verify hidden behind cd', () => {
-      const result = runHook(makeInput('cd packages/db && git commit --no-verify -m "x"'));
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('deny');
-      expect(result.stdout).toContain('--no-verify');
-    });
-
     it('denies git worktree add hidden behind cd', () => {
       const result = runHook(makeInput('cd .. && git worktree add ../foo -b mybranch'));
       expect(result.stdout).toContain('deny');
@@ -190,13 +209,8 @@ describe('bash-guard hook', () => {
       expect(result.stdout).toBe('');
     });
 
-    it('does not deny --no-verify quoted inside another command', () => {
-      const result = runHook(makeInput('echo "--no-verify is blocked" && git status'));
-      expect(result.stdout).toBe('');
-    });
-
-    it('does not deny a flag that belongs to a different command', () => {
-      const result = runHook(makeInput('npm test --no-verify'));
+    it('does not deny a command quoted inside another one', () => {
+      const result = runHook(makeInput('echo "git worktree add is blocked" && git status'));
       expect(result.stdout).toBe('');
     });
   });
@@ -207,18 +221,10 @@ describe('bash-guard hook', () => {
 // Projects that do not use beads
 // ---------------------------------------------------------------------------
 // As a plugin this hook runs in every project it is enabled for. Refusing
-// `git commit --no-verify` in a repository that never asked for any of this is
-// not our call, and the bd checks have nothing to check there.
+// `git worktree add` in a repository that never asked for any of this is not
+// our call, and the bd checks have nothing to check there.
 
 describe('a project without .beads', () => {
-  it('is left alone even for a command the hook would refuse', () => {
-    const result = runHook(makeInput('git commit --no-verify -m "skip hooks"'),
-                           { CLAUDE_PROJECT_DIR: PLAIN_PROJECT });
-
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toBe('');
-  });
-
   it('is left alone for raw git worktree add', () => {
     const result = runHook(makeInput('git worktree add ../wt -b feature'),
                            { CLAUDE_PROJECT_DIR: PLAIN_PROJECT });
@@ -236,7 +242,7 @@ describe('a project without .beads', () => {
   });
 
   it('does not change what happens in a beads project', () => {
-    const result = runHook(makeInput('git commit --no-verify -m "skip hooks"'));
+    const result = runHook(makeInput('git worktree add ../wt -b feature'));
 
     expect(result.stdout).toContain('deny');
   });
@@ -263,7 +269,7 @@ describe('bash-guard under an active plugin', () => {
     return dir;
   }
 
-  const denied = makeInput('git commit --no-verify -m "skip hooks"');
+  const denied = makeInput('git worktree add ../wt -b feature');
 
   it('lets the plugin copy do the denying', () => {
     const result = runHook(denied, {
@@ -289,5 +295,46 @@ describe('bash-guard under an active plugin', () => {
     const result = runHook(denied, { CLAUDE_CONFIG_DIR: configDirNaming(other) });
 
     expect(result.stdout).toContain('deny');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Subagents
+// ---------------------------------------------------------------------------
+// Agents are the ones creating worktrees, so letting them past every check
+// left the worktree ban guarding nobody. The bd checks apply to them too: an
+// agent is not meant to file or close beads at all.
+
+describe('bash-guard for a subagent', () => {
+  /** Input whose tool_use_id sits in a subagent transcript of the session. */
+  function subagentInput(command) {
+    const session = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-session-'));
+    fs.mkdirSync(path.join(session, 'subagents'));
+    fs.writeFileSync(path.join(session, 'subagents', 'agent-a1.jsonl'),
+                     '{"type":"tool_use","id":"toolu_agent_1"}\n');
+    return {
+      ...makeInput(command),
+      transcript_path: `${session}.jsonl`,
+      tool_use_id: 'toolu_agent_1',
+    };
+  }
+
+  it('denies raw git worktree add', () => {
+    const result = runHook(subagentInput('git worktree add .worktrees/x -b x'));
+
+    expect(result.stdout).toContain('deny');
+    expect(result.stdout).toContain('bd worktree create');
+  });
+
+  it('denies bd create without a description', () => {
+    const result = runHook(subagentInput('bd create "no description"'));
+
+    expect(result.stdout).toContain('deny');
+  });
+
+  it('allows ordinary git work', () => {
+    const result = runHook(subagentInput('git commit -m "x" && git push origin HEAD'));
+
+    expect(result.stdout).toBe('');
   });
 });

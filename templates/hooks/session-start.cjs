@@ -1,21 +1,20 @@
 #!/usr/bin/env node
 'use strict';
 
-// SessionStart: the beads left unfinished, and what the task tracker cannot
+// SessionStart: the tasks left unfinished, and what the task tracker cannot
 // see.
 //
-// The beads in progress, ready, blocked and stale are listed here, because
-// nothing else lists them: `bd prime` prints memories and a command reference
-// (bd 1.1.0), not the beads. The rest is what bd has no way to know: the state
-// of the working tree, merged worktrees waiting to be cleaned up, open pull
-// requests, an outdated bd, a newer claude-protocol.
+// The tracker's lists come from its adapter (tracker-<name>.cjs): for beads,
+// nothing else lists them — `bd prime` prints memories and a command
+// reference, not the beads. The rest is what the tracker has no way to know:
+// merged worktrees waiting to be cleaned up, open pull requests, a newer
+// claude-protocol.
 
 const fs = require('fs');
 const path = require('path');
 const {
-  injectText, execCommand, execCommandJSON, execCommandJSONAsync, getProjectDir, runHook,
-  parseBdVersion, versionBelow, BD_MIN_VERSION,
-  hasBeads, isPluginInstall, readOwnVersion, updateNotice,
+  injectText, execCommand, execCommandJSON, getProjectDir, runHook,
+  selectTracker, defaultTracker, isPluginInstall, readOwnVersion, updateNotice,
   leftoverProjectHooks, execCommandAsync, sharedMemoryDir, quietGitEnv,
   nonEmptyIndex, samePath, parseGitDirs, expandHome,
 } = require('./hook-utils.cjs');
@@ -23,34 +22,9 @@ const {
 // Up here, not with the functions using them: the hook body below starts
 // running at once, before any constant further down exists.
 //
-// What a bead id is made of: bash-guard's letters, digits, '.', '_' and '-',
-// except that a letter may be of any alphabet — bd takes its prefix from the
-// directory name.
-const BEAD_ID = /^[\p{L}\p{N}._-]+$/u;
-//
-// A cold embedded dolt takes 5-20 s a call (reported from another project),
-// and execCommand's 10 s default dropped a list without a word. The output
-// grows with the beads, whole descriptions included, hence the larger buffer.
-const BD_LIST_OPTIONS = { timeout: 30000, maxBuffer: 64 * 1024 * 1024 };
 // How long the shared memory pull may take. It runs beside everything else,
 // so a slow network costs at most this, and only when nothing else is slower.
 const PULL_TIMEOUT = 5000;
-// The most beads a list is asked for; `bd blocked` takes no limit.
-const LIST_LIMIT = 50;
-// name and hint make the heading, `shown` is how many beads are printed, and
-// `note` adds what matters about a bead in that list.
-const TASK_LISTS = [
-  {
-    name: 'In Progress', hint: 'resume these', shown: 5,
-    args: ['list', '--status', 'in_progress'], limited: true,
-  },
-  { name: 'Ready', hint: 'no blockers', shown: 5, args: ['ready'], limited: true },
-  { name: 'Blocked', shown: 3, args: ['blocked'], note: blockedBy },
-  {
-    name: 'Stale', hint: 'no activity in 3 days', shown: 3,
-    args: ['stale', '--days', '3'], limited: true, note: staleStatus,
-  },
-];
 
 runHook('session-start', async () => {
   // Started first and in every project, beads or not: shared memory serves
@@ -59,24 +33,23 @@ runHook('session-start', async () => {
   const projectDir = getProjectDir();
   // Asked while the pull runs, not after it.
   const output = worktreeMemoryLines(projectDir);
-  if (!hasBeads()) {
-    reportNoBeads();
+  const tracker = selectTracker();
+  if (!tracker) {
+    reportNoTracker();
     return injectLines([...await memoryPull, ...output]);
   }
 
   const repoRoot = execCommand('git', ['-C', projectDir, 'rev-parse', '--show-toplevel']);
 
   collectDoubleInstall(projectDir, output);
-  // Also teaches execCommand whether bd is a .cmd wrapper, so the list
-  // queries below go the right way on the first try.
-  collectOutdatedBd(output);
-  // Asked now, printed last: bd works on the lists while the checks below run.
-  const taskLists = readTaskLists();
+  output.push(...await tracker.sessionWarnings());
+  // Asked now, printed last: the tracker works on the lists while the checks
+  // below run.
+  const taskLists = tracker.readTaskLists();
   collectUpdateNotice(output);
-  collectDirtyWarning(repoRoot, output);
-  collectMergedWorktrees(projectDir, repoRoot, output);
+  await collectMergedWorktrees(tracker, projectDir, repoRoot, output);
   collectOpenPrs(repoRoot, output);
-  reportTaskLists(await taskLists, output);
+  tracker.reportTaskLists(await taskLists, output);
 
   // Awaited last: the pull has been running all along, and its warning, if
   // any, still goes first.
@@ -173,30 +146,14 @@ function pullWarning(dir) {
 
 /**
  * A copy installed under a project's .claude/hooks/ is there because someone
- * put it there, so the missing directory is worth saying out loud. The plugin
+ * put it there, so the missing tracker is worth saying out loud. The plugin
  * runs in every project it is enabled for, and telling each of them to run
  * `bd init` every session is noise, not help.
  */
-function reportNoBeads() {
+function reportNoTracker() {
   if (!isPluginInstall()) {
-    injectText("No .beads directory found. Run 'bd init' to initialize.\n");
+    injectText(`${defaultTracker().missingHint}\n`);
   }
-}
-
-/**
- * A bd older than the rules rely on does not announce itself: it fails one
- * command at a time with "unknown command" in the middle of a task. One line
- * here is the explanation. Silent when bd cannot be read at all — an
- * unreadable version is not evidence of an old one.
- */
-function collectOutdatedBd(output) {
-  const found = parseBdVersion(execCommand('bd', ['version']) || '');
-  if (!versionBelow(found, BD_MIN_VERSION)) return;
-
-  output.push(`WARNING: bd ${found} is older than ${BD_MIN_VERSION}, which the rules rely on`);
-  output.push('   (bd worktree, bd prime).');
-  output.push('   Update it: npm install -g @beads/bd@latest');
-  output.push('');
 }
 
 /**
@@ -242,18 +199,8 @@ function collectUpdateNotice(output) {
   if (lines) output.push(...lines);
 }
 
-/** Uncommitted work in the main checkout means agents would branch off it. */
-function collectDirtyWarning(repoRoot, output) {
-  if (!repoRoot) return;
-  if (!execCommand('git', ['-C', repoRoot, 'status', '--porcelain'])) return;
-
-  output.push('WARNING: Main directory has uncommitted changes.');
-  output.push('   Agents should only work in .worktrees/');
-  output.push('');
-}
-
 /**
- * A .worktrees/bd-* worktree whose branch was merged, and its bead.
+ * A task worktree whose branch was merged, and its task.
  *
  * For a long time this check never fired, and nothing said so: it asked git
  * about a branch literally called main, git ancestry cannot see a squash
@@ -261,10 +208,10 @@ function collectDirtyWarning(repoRoot, output) {
  * "+ ", so no name ever matched. A check that fails quietly looks exactly like
  * one with nothing to report — when neither source can answer, that is said.
  */
-function collectMergedWorktrees(projectDir, repoRoot, output) {
+async function collectMergedWorktrees(tracker, projectDir, repoRoot, output) {
   if (!repoRoot || !fs.existsSync(path.join(projectDir, '.worktrees'))) return;
 
-  const worktrees = listBeadWorktrees(repoRoot);
+  const worktrees = listTaskWorktrees(tracker, repoRoot);
   if (worktrees.length === 0) return;
 
   // Both sources measure against the main branch; without one, neither can.
@@ -280,14 +227,14 @@ function collectMergedWorktrees(projectDir, repoRoot, output) {
     .filter(worktree => worktree.verdict);
   if (found.length === 0) return;
 
-  const beads = confirmedBeads(found.map(worktree => worktree.beadGuess));
+  const tasks = await tracker.confirmTasks(found.map(worktree => worktree.taskGuess));
   for (const worktree of found) {
-    reportMergedWorktree(worktree, beads.get(worktree.beadGuess), output);
+    reportMergedWorktree(worktree, tracker.mergedTaskLines(tasks.get(worktree.taskGuess)), output);
   }
 }
 
 function warnNobodyAnswered(output) {
-  output.push('WARNING: could not tell which .worktrees/bd-* branches were merged.');
+  output.push('WARNING: could not tell which task worktrees have their branch merged.');
   output.push('   Neither GitHub (merged pull requests of origin) nor git (branches');
   output.push('   merged into the main branch) answered, so leftover worktrees go');
   output.push('   unreported.');
@@ -295,21 +242,24 @@ function warnNobodyAnswered(output) {
 }
 
 /**
- * Worktrees under .worktrees/bd-*, each with its branch, tip, lock, and
- * whether any other worktree lies inside it — `bd worktree create` run from
- * within a worktree nests the new one there.
+ * The tracker's task worktrees, each with its branch, tip, lock, the task id
+ * its name points at, and whether any other worktree lies inside it —
+ * `bd worktree create` run from within a worktree nests the new one there.
  */
-function listBeadWorktrees(repoRoot) {
+function listTaskWorktrees(tracker, repoRoot) {
   const list = execCommand('git', ['-C', repoRoot, 'worktree', 'list', '--porcelain']);
   if (!list) return [];
   const entries = list.split(/\r?\n\r?\n/).map(parseWorktreeEntry);
-  return entries.filter(entry => entry.ours).map(entry => ({
-    ...entry,
-    holdsWorktree: entries.some(other => other.path && liesInside(other.path, entry.path)),
-  }));
+  return entries
+    .map(entry => ({ ...entry, taskGuess: tracker.worktreeTask(entry) }))
+    .filter(entry => entry.taskGuess !== null)
+    .map(entry => ({
+      ...entry,
+      holdsWorktree: entries.some(other => other.path && liesInside(other.path, entry.path)),
+    }));
 }
 
-/** One `git worktree list --porcelain` entry; `ours` marks a bd-* worktree. */
+/** One `git worktree list --porcelain` entry. */
 function parseWorktreeEntry(entry) {
   const lines = entry.split(/\r?\n/);
   const field = (name) => {
@@ -322,11 +272,9 @@ function parseWorktreeEntry(entry) {
   const branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : '';
   return {
     path: where,
-    ours: where.includes('.worktrees/bd-') && branch !== '',
     branch,
     head: field('HEAD'),
     locked: lines.some(line => line === 'locked' || line.startsWith('locked ')),
-    beadGuess: branch.startsWith('bd-') ? branch.slice('bd-'.length) : '',
   };
 }
 
@@ -469,50 +417,14 @@ function resolveMainBranch(repoRoot) {
   return null;
 }
 
-/**
- * The beads bd knows by exactly these ids, one `bd show` for all of them.
- *
- * A worktree's name is only a guess at its bead's id: in a project whose ids
- * carry a prefix, bd-219 is not the id of anything. And `bd show` answers a
- * partial id with whatever bead it matches, so a bead counts only when its id
- * comes back unchanged.
- *
- * A branch name may also hold what no id does. Such a guess is not asked
- * about, so one odd name does not cost the others their answer.
- */
-function confirmedBeads(guesses) {
-  const ids = guesses.filter(guess => BEAD_ID.test(guess));
-  const beads = new Map();
-  if (ids.length === 0) return beads;
-
-  const found = execCommandJSON('bd', ['show', '--json', '--', ...ids]);
-  for (const bead of (Array.isArray(found) ? found : [])) {
-    if (bead && ids.includes(bead.id) && typeof bead.status === 'string') {
-      beads.set(bead.id, bead);
-    }
-  }
-  return beads;
-}
-
-function reportMergedWorktree(worktree, bead, output) {
+function reportMergedWorktree(worktree, taskLines, output) {
   const confirmed = worktree.verdict === 'merged';
   output.push(confirmed
     ? `ACTION REQUIRED: branch ${worktree.branch} was merged, but its worktree is still here.`
     : `CHECK BY HAND: branch ${worktree.branch} looks merged, but git keeps no reflog for it to confirm that.`);
-  output.push(...beadLines(bead));
+  output.push(...taskLines);
   output.push(...(confirmed ? cleanupLines(worktree) : [`   Worktree: ${worktree.path}`]));
   output.push('');
-}
-
-function beadLines(bead) {
-  if (!bead) {
-    return [
-      '   bd did not confirm which bead it belongs to — look the bead up and',
-      '   close it if it is still open.',
-    ];
-  }
-  if (bead.status === 'closed') return [];
-  return [`   Its bead ${bead.id} is still ${bead.status}: bd close "${bead.id}"`];
 }
 
 /**
@@ -602,90 +514,4 @@ function collectOpenPrs(repoRoot, output) {
     output.push(`  #${pr.number} ${pr.title} (${pr.headRefName})`);
   }
   output.push('');
-}
-
-// ---------------------------------------------------------------------------
-// Task lists (the constants are at the top of the file)
-// ---------------------------------------------------------------------------
-
-/**
- * The lists, all asked at once: warm, each call takes up to a few seconds,
- * and one after another they added up. A list bd did not answer comes back
- * with `beads: null`, which is not the same as an empty one.
- */
-function readTaskLists() {
-  return Promise.all(TASK_LISTS.map(async (list) => {
-    const found = await execCommandJSONAsync('bd', listQuery(list), BD_LIST_OPTIONS);
-    const beads = Array.isArray(found)
-      ? found.filter(bead => bead && typeof bead.id === 'string')
-      : null;
-    return { ...list, beads };
-  }));
-}
-
-function listQuery(list) {
-  const limit = list.limited ? ['--limit', String(LIST_LIMIT)] : [];
-  return [...list.args, ...limit, '--json'];
-}
-
-/**
- * The lists that have beads in them, then what the rest amounts to. Empty
- * lists and lists bd did not answer look the same on the page unless someone
- * says which is which, and silence from bd used to read as an empty board.
- */
-function reportTaskLists(lists, output) {
-  output.push('## Task Status', '');
-  for (const list of lists) {
-    if (list.beads && list.beads.length > 0) output.push(...listLines(list), '');
-  }
-
-  const unanswered = lists.filter(list => !list.beads);
-  if (unanswered.length === lists.length) {
-    warnBdSilent(output);
-  } else if (unanswered.length > 0) {
-    const names = unanswered.map(list => list.name).join(', ');
-    const which = unanswered.length === 1 ? `the ${names} list` : `the ${names} lists`;
-    output.push(`WARNING: bd did not answer for ${which} — missing, not empty.`, '');
-  } else if (lists.every(list => list.beads.length === 0)) {
-    output.push('No beads in progress, ready, blocked or stale.');
-    output.push('   Create one with: bd create "Task title" -d "Description"', '');
-  }
-}
-
-function warnBdSilent(output) {
-  output.push('WARNING: bd answered none of the task-list queries, so the lists are');
-  output.push('   missing — which says nothing about whether there are beads. Check');
-  output.push('   that bd works here: bd list --status in_progress');
-  output.push('');
-}
-
-function listLines(list) {
-  const title = list.hint ? `${list.name} (${list.hint})` : list.name;
-  const shown = list.beads.slice(0, list.shown);
-  const lines = [`### ${title}:`, ...shown.map(bead => beadLine(bead, list.note))];
-  const rest = list.beads.length - shown.length;
-  if (rest > 0) {
-    // A list as long as the limit may well go on.
-    const more = list.limited && list.beads.length >= LIST_LIMIT ? `${rest}+` : `${rest}`;
-    lines.push(`  ... ${more} more: bd ${list.args.join(' ')}`);
-  }
-  return lines;
-}
-
-function beadLine(bead, note) {
-  const priority = Number.isInteger(bead.priority) ? ` [P${bead.priority}]` : '';
-  const title = String(bead.title || '').replace(/\s+/g, ' ').trim();
-  const extra = note ? note(bead) : '';
-  return `  ${bead.id}${priority} ${title}${extra ? ` — ${extra}` : ''}`;
-}
-
-function blockedBy(bead) {
-  const ids = Array.isArray(bead.blocked_by)
-    ? bead.blocked_by.filter(id => typeof id === 'string')
-    : [];
-  return ids.length > 0 ? `blocked by ${ids.join(', ')}` : '';
-}
-
-function staleStatus(bead) {
-  return typeof bead.status === 'string' ? bead.status : '';
 }

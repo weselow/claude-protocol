@@ -700,7 +700,7 @@ describe('BD_MIN_VERSION', () => {
 // answer with the plugin instead of the project being worked on, and every
 // check built on the answer would be about the wrong place.
 
-const { hasBeads, isPluginInstall } = require(utilsPath);
+const { selectTracker, isPluginInstall } = require(utilsPath);
 
 function withPluginRoot(value, run) {
   const saved = process.env.CLAUDE_PLUGIN_ROOT;
@@ -732,18 +732,48 @@ describe('isPluginInstall', () => {
   });
 });
 
-describe('hasBeads', () => {
-  it('is true where the project tracks work in beads', () => {
+describe('selectTracker', () => {
+  it('picks beads where the project tracks work in beads', () => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-beads-'));
     fs.mkdirSync(path.join(project, '.beads'));
 
-    expect(withEnv(project, () => hasBeads())).toBe(true);
+    expect(withEnv(project, () => selectTracker()).name).toBe('beads');
   });
 
-  it('is false where it does not', () => {
+  it('picks none where there is no tracker', () => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-plain-'));
 
-    expect(withEnv(project, () => hasBeads())).toBe(false);
+    expect(withEnv(project, () => selectTracker())).toBeNull();
+  });
+
+  // The hooks know a tracker only through these; a second tracker has to
+  // supply every one of them.
+  it('gives the hooks everything they ask of a tracker', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-shape-'));
+    fs.mkdirSync(path.join(project, '.beads'));
+    const tracker = withEnv(project, () => selectTracker());
+
+    for (const name of ['detect', 'checkCommand', 'sessionWarnings', 'readTaskLists',
+      'reportTaskLists', 'worktreeTask', 'confirmTasks', 'mergedTaskLines', 'showCommand']) {
+      expect(typeof tracker[name], name).toBe('function');
+    }
+    expect(typeof tracker.missingHint).toBe('string');
+    expect(typeof tracker.worktreeExample).toBe('string');
+  });
+
+  // A tracker behind a REST API has no synchronous way to ask it anything, so
+  // every question session-start puts to a tracker is answered by a promise.
+  it('answers session-start with promises', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-async-'));
+    fs.mkdirSync(path.join(project, '.beads'));
+    const tracker = withEnv(project, () => selectTracker());
+
+    const warnings = tracker.sessionWarnings();
+    const tasks = tracker.confirmTasks([]);
+    expect(warnings).toBeInstanceOf(Promise);
+    expect(tasks).toBeInstanceOf(Promise);
+    expect(Array.isArray(await warnings)).toBe(true);
+    expect(await tasks).toBeInstanceOf(Map);
   });
 });
 
@@ -1190,7 +1220,9 @@ describe('leftoverProjectHooks', () => {
 // project that wires it: the leftovers would be reported as partly cleaned up.
 it('knows every hook the plugin ships', () => {
   const shipped = fs.readdirSync(path.join(repoRoot, 'templates', 'hooks'))
-    .filter(name => name.endsWith('.cjs') && name !== 'hook-utils.cjs');
+    // hook-utils and the tracker-*.cjs adapters are libraries, never wired.
+    .filter(name => name.endsWith('.cjs') && name !== 'hook-utils.cjs'
+      && !name.startsWith('tracker-'));
   const project = projectWithSettings({
     'settings.json': wiring(...shipped.map(name => `node .claude/hooks/${name}`)),
   });

@@ -33,7 +33,7 @@
 **Примеры:**
 - "Использовать bd worktree create" (инструкция) → hook `bash-guard.cjs` блокирует сырой `git worktree add` (constraint)
 - "Используй description при создании bead" (инструкция) → hook `bash-guard.cjs` блокирует `bd create` без `-d` (constraint)
-- "Не пропускай pre-commit hooks" (инструкция) → hook блокирует `git --no-verify` (constraint)
+- "Отметь в чеклисте каждый пункт, прежде чем писать COMPLETE" (инструкция) → hook `validate-completion.cjs` возвращает агента, пока есть неотмеченный пункт (constraint)
 
 **Почему:** Claude может проигнорировать инструкцию при длинном контексте или после compaction. Hook сработает всегда.
 

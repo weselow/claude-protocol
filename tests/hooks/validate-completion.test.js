@@ -380,6 +380,8 @@ describe('validate-completion: the worktree', () => {
     const decision = runHook(dir, { last_assistant_message: report({ worktree: null }) });
     expect(decision.decision).toBe('block');
     expect(decision.reason).toContain('Worktree:');
+    // The example path is the tracker's: for beads, .worktrees/bd-<id>.
+    expect(decision.reason).toContain('Worktree: .worktrees/bd-{BEAD_ID}');
   });
 
   it('blocks when the named worktree does not exist, and names the path it looked at', () => {
@@ -591,5 +593,30 @@ describe('validate-completion: the branch on origin', () => {
   it('approves a report that matches the facts', () => {
     const { dir } = shared();
     expect(runHook(dir)).toEqual(APPROVE);
+  });
+});
+
+// A tracker other than beads has tasks, not beads: its agents end their report
+// with TASK <id> COMPLETE, and the hook reads it the same way.
+describe('validate-completion: the TASK marker', () => {
+  const taskReport = (options) => report(options).replace(/^BEAD /, 'TASK ');
+
+  it('checks a TASK report like a BEAD one', () => {
+    const { dir } = shared();
+    const decision = runHook(dir, { last_assistant_message: taskReport({ checklist: '- [ ] not done' }) });
+    expect(decision.decision).toBe('block');
+    expect(decision.reason).toContain('1 unchecked');
+  });
+
+  it('approves a TASK report that matches the facts', () => {
+    const { dir } = shared();
+    expect(runHook(dir, { last_assistant_message: taskReport() })).toEqual(APPROVE);
+  });
+
+  it('approves a message that only quotes the TASK template', () => {
+    const { dir } = shared();
+    const message = ['Subagents must end with:', '```', 'TASK {TASK_ID} COMPLETE',
+      'Checklist:', '- [ ] requirement 1', '```'].join('\n');
+    expect(runHook(dir, { last_assistant_message: message })).toEqual(APPROVE);
   });
 });

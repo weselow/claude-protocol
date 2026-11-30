@@ -983,3 +983,18 @@ describe('session-start in a worktree that keeps its auto memory elsewhere', SLO
     expect(memoryLines(run(repoWithMemory('  \n').worktree).stdout)).toEqual([]);
   });
 });
+
+// The warning fired on untracked files too, and said nothing an agent could
+// act on: agents work in .worktrees/ regardless.
+describe('session-start on a main checkout with changes', SLOW, () => {
+  it('does not warn about them', () => {
+    const dir = project();
+    git(dir, 'init', '-q');
+    fs.writeFileSync(path.join(dir, 'notes.txt'), 'untracked\n');
+
+    const out = runHook(dir, fakeTools().env).stdout;
+
+    expect(out).toContain('## Task Status');
+    expect(out).not.toContain('uncommitted changes');
+  });
+});
