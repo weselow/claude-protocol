@@ -1,8 +1,8 @@
 ## Workflow
 
 How work starts — entry points, understanding, plan — is `pre-code-workflow.md`.
-When a bead is due, its size, statuses and closing are `beads-workflow.md`.
-What lives here is the dispatch itself:
+When a bead is due, its size and statuses are `beads-workflow.md`; the
+implementer's steps are `.claude/executor.md`. Here is the dispatch itself:
 
 ```bash
 bd create "Task" -d "Details"                    # never a vague description

@@ -1,9 +1,9 @@
 ## Порядок работы
 
 Как работа начинается — отправные точки, понимание, план — в
-`pre-code-workflow.md`. Когда заводить задачу, её размер, статусы и закрытие —
-в `youtrack-workflow.md`. Здесь только сама раздача, через инструменты MCP
-YouTrack:
+`pre-code-workflow.md`. Когда заводить задачу, её размер и статусы — в
+`youtrack-workflow.md`; шаги исполнителя — в `.claude/executor.md`. Здесь
+только сама раздача, через инструменты MCP YouTrack:
 
 ```
 create_issue      project: "{YOUTRACK_PROJECT}", summary, description   # никогда не расплывчато

@@ -5725,8 +5725,8 @@ class TestMarkedBlockHelpers:
 # The assembled CLAUDE.md as it shipped before the tracker section moved out
 # (LF endings). Change it on purpose, together with the wording.
 CLAUDE_MD_SHA256 = {
-    "en": "ce7ea127a5759b540fa01a2b37bdc4a6b089ad73ce41bc42c11d88eafab1b6f2",
-    "ru": "c0bc38621d0baeca78ec8addc753f9c8fbc6110d0e65dbf5ec09dca79533626c",
+    "en": "0e8dbf9cb654791ccf9919ba5cf932e7646a1a09e3621c568552d9e87e90ec59",
+    "ru": "2231ef9a468e862c50b7b9790df1384ece34386b30bd31cdf517ab23eb5aecf6",
 }
 
 

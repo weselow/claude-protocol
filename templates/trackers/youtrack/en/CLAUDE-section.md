@@ -1,9 +1,9 @@
 ## Workflow
 
 How work starts — entry points, understanding, plan — is `pre-code-workflow.md`.
-When an issue is due, its size, statuses and closing are
-`youtrack-workflow.md`. What lives here is the dispatch itself, through the
-YouTrack MCP tools:
+When an issue is due, its size and statuses are `youtrack-workflow.md`; the
+implementer's steps are `.claude/executor.md`. Here is the dispatch itself,
+through the YouTrack MCP tools:
 
 ```
 create_issue      project: "{YOUTRACK_PROJECT}", summary, description   # never vague
