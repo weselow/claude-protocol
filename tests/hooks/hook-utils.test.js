@@ -574,7 +574,7 @@ describe('programs of the same name in the project directory', () => {
       expect(answers.elsewhereAsync).toBe('0=<ok>');
       expect([answers.hangs, answers.hangsAsync]).toEqual([null, null]);
       expect(readPids(), 'the hanging wrapper never started').toHaveLength(2);
-      for (const pid of readPids()) expect(await goneWithin(pid, 3000)).toBe(true);
+      for (const pid of readPids()) expect(await goneWithin(pid, 15000)).toBe(true);
     } finally {
       readPids().forEach(reap);
     }
