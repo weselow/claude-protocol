@@ -49,6 +49,8 @@ Thumbs.db
 .dolt/
 *.db
 .beads-credential-key
+# bd lock files next to .beads/ (bd doctor checks for this pattern)
+*.gate.lock*
 # redundant under .beads/ above, but bd doctor checks for it by name
 .beads/proxieddb/
 
