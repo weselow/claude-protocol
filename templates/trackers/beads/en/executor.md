@@ -7,24 +7,24 @@ a hook hands it to the agent at start, or AGENTS.md sends the agent here.
 
 ## Task Start
 
-1. Take BEAD_ID from the dispatch prompt. It gives a worktree path and that
-   worktree exists — work in it and skip creating one in step 3.
-2. Always, a given worktree too — fetch and find the fresh main branch:
-   ```bash
-   git fetch origin
-   git symbolic-ref --short refs/remotes/origin/HEAD
-   ```
-   It prints the base whole, such as `origin/main`: put it as is where
-   `<base>` stands below. No answer — `origin/main` or `origin/master`.
-3. No worktree given — create it with bd, never raw git (see Banned):
+1. Take BEAD_ID from the dispatch prompt.
+2. Your worktree. The prompt names one that exists — work in it, by its
+   absolute path. Otherwise create it with bd, never raw git (see Banned):
    ```bash
    bd worktree create .worktrees/bd-{BEAD_ID} --branch bd-{BEAD_ID}
    cd .worktrees/bd-{BEAD_ID}
    ```
-   Then, in a new or a given worktree, `git rebase <base>`: the work starts
-   from the fresh main branch, not from whatever the main checkout holds. The
-   worktree shares the main repo's database — labels like `none` or
+   It shares the main repo's database — labels like `none` or
    `local (no redirect)` are cosmetic, not breakage.
+3. Start from the fresh main branch — only while your branch is not on origin
+   yet (`git ls-remote --heads origin bd-{BEAD_ID}` prints nothing):
+   ```bash
+   git fetch origin
+   git rebase "$(git symbolic-ref --short refs/remotes/origin/HEAD)"
+   ```
+   No output from symbolic-ref — use `origin/main` or `origin/master`. A
+   branch already pushed (a fix round after review) is not rebased: that
+   rewrites pushed commits and the push is refused.
 4. In the fresh worktree install the dependencies and run the code generation,
    if the project has any — a new folder has neither
 5. `bd update {BEAD_ID} --status in_progress` — and the parent epic too, if it

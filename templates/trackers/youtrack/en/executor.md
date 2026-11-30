@@ -8,23 +8,27 @@ Every call below is a tool of the YouTrack MCP server (`mcp__youtrack__*`).
 
 ## Task Start
 
-1. Take the issue ID (`{YOUTRACK_PROJECT}-123`) from the dispatch prompt. It
-   gives a worktree path and that worktree exists — work in it and skip
-   creating one in step 3.
-2. Always, a given worktree too — fetch and find the fresh main branch:
+1. Take the issue ID (`{YOUTRACK_PROJECT}-123`) from the dispatch prompt.
+2. Your worktree. The prompt names one that exists — work in it, by its
+   absolute path, and go to step 3. Otherwise create it from the fresh main
+   branch:
    ```bash
    git fetch origin
-   git symbolic-ref --short refs/remotes/origin/HEAD
-   ```
-   It prints the base whole, such as `origin/main`: put it as is where
-   `<base>` stands below. No answer — `origin/main` or `origin/master`.
-3. No worktree given — create it from the base:
-   ```bash
-   git worktree add .worktrees/{ID} -b {ID} <base>
+   git worktree add .worktrees/{ID} -b {ID} \
+     "$(git symbolic-ref --short refs/remotes/origin/HEAD)"
    cd .worktrees/{ID}
    ```
-   A given worktree — run `git rebase <base>` in it instead: the work starts
-   from the fresh main branch, not from whatever the main checkout holds.
+   No output from symbolic-ref — use `origin/main` or `origin/master`.
+3. A worktree given in the prompt starts from the fresh main branch too — only
+   while its branch is not on origin yet (`git ls-remote --heads origin {ID}`
+   prints nothing):
+   ```bash
+   git fetch origin
+   git rebase "$(git symbolic-ref --short refs/remotes/origin/HEAD)"
+   ```
+   No output from symbolic-ref — use `origin/main` or `origin/master`. A
+   branch already pushed (a fix round after review) is not rebased: that
+   rewrites pushed commits and the push is refused.
 4. In the fresh worktree install the dependencies and run the code generation,
    if the project has any — a new folder has neither
 5. `update_issue` with `customFields: {"State": "In Progress"}` — and the
