@@ -591,7 +591,7 @@ class TestTemplatesDir:
         assert (TEMPLATES_DIR / "CLAUDE.md").exists()
 
     def test_has_beads_workflow_rule(self):
-        assert (TEMPLATES_DIR / "rules" / "beads-workflow.md").exists()
+        assert (TEMPLATES_DIR / "trackers" / "beads" / "en" / "beads-workflow.md").exists()
 
 
 # ============================================================================
@@ -1739,6 +1739,9 @@ class TestWrapperRunsFromAnyCwd:
 
 RULES_EN = TEMPLATES_DIR / "rules"
 RULES_RU = TEMPLATES_DIR / "rules-ru"
+# The tracker's own rule lives with the tracker, not with the shared rules.
+TRACKER_RULES = {"en": TEMPLATES_DIR / "trackers" / "beads" / "en",
+                 "ru": TEMPLATES_DIR / "trackers" / "beads" / "ru"}
 
 # validate-completion.cjs matches these literally in a subagent's final report.
 # A translation that localises them would block every completed task.
@@ -1764,7 +1767,7 @@ class TestRuleSets:
         for rule in RULES_RU.glob("*.md"):
             assert _cyrillic(rule.read_text(encoding="utf-8")), f"{rule.name} is not translated"
 
-    @pytest.mark.parametrize("rules_dir", [RULES_EN, RULES_RU], ids=["en", "ru"])
+    @pytest.mark.parametrize("rules_dir", TRACKER_RULES.values(), ids=["en", "ru"])
     def test_beads_workflow_keeps_the_report_format(self, rules_dir):
         """bootstrap installs the translated beads-workflow when one exists, so
         every translation must keep the strings the hook matches."""
@@ -1796,8 +1799,9 @@ class TestRuleSets:
     def test_rule_set_stays_within_its_context_budget(self):
         """A ceiling, not a target: rules are paid for on every single session,
         so growth has to be a deliberate decision, not a drift."""
-        for rules_dir in (RULES_EN, RULES_RU):
-            total = sum(len(f.read_text(encoding="utf-8")) for f in rules_dir.glob("*.md"))
+        for lang, rules_dir in (("en", RULES_EN), ("ru", RULES_RU)):
+            rules = [*rules_dir.glob("*.md"), TRACKER_RULES[lang] / "beads-workflow.md"]
+            total = sum(len(f.read_text(encoding="utf-8")) for f in rules)
             assert total < 20000, f"{rules_dir.name}: {total} characters"
 
 
@@ -2380,7 +2384,8 @@ Mid-migration, and this sentence must survive.
 
 
 def _template_text(name="Demo"):
-    return read_verbatim(TEMPLATES_DIR / "CLAUDE.md").replace("[Project]", name)
+    return bootstrap.claude_md_template("en", bootstrap.TRACKERS["beads"]) \
+        .replace("[Project]", name)
 
 
 def _template_region():
@@ -5566,3 +5571,118 @@ class TestMarkedBlockHelpers:
         assert bootstrap.without_block(self.BLOCK + "\n", self.B, self.E) == ""
         assert bootstrap.without_block("mine\n", self.B, self.E) == "mine\n"
         assert bootstrap.without_block(AGENTS_BEGIN + " -->\n", self.B, self.E) is None
+
+
+# ============================================================================
+# Tracker registry
+# ============================================================================
+# bootstrap knows trackers only through TRACKERS: what each one installs and
+# which steps it runs. With beads the result must stay what it was before the
+# registry existed, byte for byte — an upgrade compares our CLAUDE.md block to
+# the fingerprint it recorded, and a different assembly reads as a user edit.
+
+# The assembled CLAUDE.md as it shipped before the tracker section moved out
+# (LF endings). Change it on purpose, together with the wording.
+CLAUDE_MD_SHA256 = {
+    "en": "746574558414b46122e8ca14ef630e1f6bf704be0747d6becb1c9b29478fe751",
+    "ru": "d56832bedf329ef1280b4fa2eadc959a5cb4a51feb9cd6b193eb93e1e7cceae3",
+}
+
+
+def _protocol_json(project_dir):
+    return json.loads((project_dir / ".claude" / "protocol.json").read_text(encoding="utf-8"))
+
+
+class TestTrackerRegistry:
+    BEADS = bootstrap.TRACKERS["beads"]
+
+    def test_beads_is_the_default(self):
+        assert bootstrap.DEFAULT_TRACKER == "beads"
+        assert bootstrap.DEFAULT_TRACKER in bootstrap.TRACKERS
+
+    @pytest.mark.parametrize("lang", ["en", "ru"])
+    def test_the_assembled_claude_md_is_unchanged(self, lang):
+        text = bootstrap._lf(bootstrap.claude_md_template(lang, self.BEADS))
+        assert content_sha256(text) == "sha256:" + CLAUDE_MD_SHA256[lang]
+
+    @pytest.mark.parametrize("name", ["CLAUDE.md", "CLAUDE-ru.md"])
+    def test_the_claude_md_shell_names_no_tracker_command(self, name):
+        """The tracker's commands come from its section; the shell keeps a slot."""
+        text = read_verbatim(TEMPLATES_DIR / name)
+        assert bootstrap.TRACKER_SLOT in text
+        assert "bd " not in text
+
+    @pytest.mark.parametrize("lang", ["en", "ru"])
+    def test_every_file_the_entry_names_ships(self, lang):
+        assert bootstrap.tracker_template(self.BEADS, self.BEADS.rule, lang).is_file()
+        assert bootstrap.tracker_template(self.BEADS, self.BEADS.claude_md_section, lang).is_file()
+        assert (TEMPLATES_DIR / "hooks" / self.BEADS.hook).is_file()
+        for skill in self.BEADS.skills:
+            assert (TEMPLATES_DIR / "skills" / skill / "SKILL.md").is_file()
+
+    def test_the_shared_rules_hold_no_tracker_rule(self):
+        for rules_dir in (RULES_EN, RULES_RU):
+            assert not (rules_dir / self.BEADS.rule).exists()
+
+    def test_a_project_without_settings_uses_the_default(self, tmp_path):
+        assert bootstrap.project_tracker(tmp_path) == "beads"
+
+    def test_the_settings_file_names_the_tracker(self, tmp_path):
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "protocol.json").write_text('{"tracker": "other"}', encoding="utf-8")
+        assert bootstrap.project_tracker(tmp_path) == "other"
+
+    def test_install_records_the_tracker(self, tmp_path, monkeypatch):
+        _stub_heavy_steps(monkeypatch)
+        bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False,
+        )
+        assert _protocol_json(tmp_path) == {"tracker": "beads"}
+
+    def test_other_settings_in_the_file_survive(self, tmp_path, monkeypatch):
+        _stub_heavy_steps(monkeypatch)
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "protocol.json").write_text(
+            '{"tracker": "beads", "x": 1}', encoding="utf-8")
+        bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False,
+        )
+        assert _protocol_json(tmp_path) == {"tracker": "beads", "x": 1}
+
+    def test_a_dry_run_writes_no_settings(self, tmp_path, monkeypatch):
+        _stub_heavy_steps(monkeypatch)
+        bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=True,
+        )
+        assert not (tmp_path / ".claude" / "protocol.json").exists()
+
+    def test_an_unknown_tracker_stops_the_run(self, tmp_path, monkeypatch, capsys):
+        _stub_heavy_steps(monkeypatch)
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "protocol.json").write_text('{"tracker": "nope"}', encoding="utf-8")
+        code = bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False,
+        )
+        assert code == 1
+        assert "nope" in capsys.readouterr().out
+
+    def test_the_run_prepares_the_tracker_through_the_registry(self, tmp_path, monkeypatch):
+        calls = []
+        monkeypatch.setattr(bootstrap, "install_beads",
+                            lambda pd, dry_run, install_bd: calls.append((pd, dry_run, install_bd)) or False)
+        code = bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False, install_bd=True,
+        )
+        assert code == 1
+        assert calls == [(tmp_path, False, True)]
+
+    def test_the_rule_is_installed_where_it_always_was(self, tmp_path):
+        installer = _installer(tmp_path)
+        copy_rules_and_skills(False, "ru", installer, with_skills=False)
+        installed = (tmp_path / ".claude" / "rules" / "beads-workflow.md").read_bytes()
+        assert installed == (TRACKER_RULES["ru"] / "beads-workflow.md").read_bytes()

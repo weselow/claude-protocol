@@ -1101,37 +1101,8 @@ def cleanup_obsolete(project_dir: Path, manifest: dict, dry_run: bool) -> dict:
     return report
 
 
-def run_bd_doctor(project_dir: Path) -> None:
-    """Run `bd doctor` and print first 20 lines. Soft-fail on any error."""
-    if not shutil.which("bd"):
-        print("  bd doctor unavailable: bd not found in PATH")
-        return
-    try:
-        result = subprocess.run(
-            ["bd", "doctor"], cwd=project_dir,
-            capture_output=True, text=True, shell=_SHELL,
-            stdin=subprocess.DEVNULL, timeout=15,
-        )
-    except subprocess.TimeoutExpired:
-        print("  bd doctor unavailable: timed out after 15s")
-        return
-    except Exception as e:
-        print(f"  bd doctor unavailable: {e}")
-        return
-
-    if result.returncode != 0:
-        reason = (result.stderr or result.stdout or "non-zero exit").strip().splitlines()
-        reason_first = reason[0] if reason else f"exit {result.returncode}"
-        print(f"  bd doctor unavailable: {reason_first}")
-        return
-
-    print("  bd doctor:")
-    for line in (result.stdout or "").splitlines()[:20]:
-        print(f"    {line}")
-
-
 # ============================================================================
-# STEPS
+# TRACKER: beads — the bd steps. Nothing outside TRACKERS calls them.
 # ============================================================================
 
 def install_beads(project_dir: Path, dry_run: bool = False,
@@ -1404,6 +1375,115 @@ def configure_beads_export(project_dir: Path) -> bool:
     return True
 
 
+def run_bd_doctor(project_dir: Path) -> None:
+    """Run `bd doctor` and print first 20 lines. Soft-fail on any error."""
+    if not shutil.which("bd"):
+        print("  bd doctor unavailable: bd not found in PATH")
+        return
+    try:
+        result = subprocess.run(
+            ["bd", "doctor"], cwd=project_dir,
+            capture_output=True, text=True, shell=_SHELL,
+            stdin=subprocess.DEVNULL, timeout=15,
+        )
+    except subprocess.TimeoutExpired:
+        print("  bd doctor unavailable: timed out after 15s")
+        return
+    except Exception as e:
+        print(f"  bd doctor unavailable: {e}")
+        return
+
+    if result.returncode != 0:
+        reason = (result.stderr or result.stdout or "non-zero exit").strip().splitlines()
+        reason_first = reason[0] if reason else f"exit {result.returncode}"
+        print(f"  bd doctor unavailable: {reason_first}")
+        return
+
+    print("  bd doctor:")
+    for line in (result.stdout or "").splitlines()[:20]:
+        print(f"    {line}")
+
+
+# ============================================================================
+# TRACKERS — the one place that knows what a task tracker brings
+# ============================================================================
+# Its rule, its section of CLAUDE.md, its hook adapter and skills, and the steps
+# it runs: preparing the project, importing its memory, the health check after
+# an upgrade. The rest of bootstrap asks the entry and never names a tracker.
+# The files it installs are what a switch to another tracker takes away.
+
+TRACKERS_DIR = TEMPLATES_DIR / "trackers"
+DEFAULT_TRACKER = "beads"
+PROTOCOL_SETTINGS = "protocol.json"  # .claude/protocol.json: the project's choice
+
+
+class BeadsTracker:
+    name = "beads"
+    rule = "beads-workflow.md"             # installed as .claude/rules/<rule>
+    claude_md_section = "CLAUDE-section.md"
+    # Both stay where the plugin finds them: hook-utils.cjs loads the adapter
+    # from beside itself, and plugin.json ships templates/skills as a whole.
+    hook = "tracker-beads.cjs"
+    skills = ("bead-review",)
+
+    def prepare(self, project_dir: Path, dry_run: bool, install_bd: bool) -> bool:
+        return install_beads(project_dir, dry_run, install_bd)
+
+    def import_memory(self, project_dir: Path, dry_run: bool,
+                      index_may_grow: bool) -> None:
+        try:
+            import_bd_memory(project_dir, dry_run, index_may_grow)
+        except (OSError, ValueError) as e:
+            print(f"  - could not import bd memory: {e}; bd keeps it, nothing lost")
+
+    def health_check(self, project_dir: Path) -> None:
+        run_bd_doctor(project_dir)
+
+
+TRACKERS = {t.name: t for t in (BeadsTracker(),)}
+
+
+def tracker_template(tracker, name: str, lang: str) -> Path:
+    """A tracker's file in the language asked for, English when untranslated."""
+    path = TRACKERS_DIR / tracker.name / lang / name
+    return path if path.exists() else TRACKERS_DIR / tracker.name / "en" / name
+
+
+def _protocol_settings_path(project_dir: Path) -> Path:
+    return project_dir / ".claude" / PROTOCOL_SETTINGS
+
+
+def _load_protocol_settings(project_dir: Path) -> dict:
+    """The project's settings; ValueError when the file is not a JSON object."""
+    path = _protocol_settings_path(project_dir)
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("not a JSON object")
+    return data
+
+
+def project_tracker(project_dir: Path) -> str:
+    """The tracker this project uses: its settings say, the default otherwise."""
+    return _load_protocol_settings(project_dir).get("tracker") or DEFAULT_TRACKER
+
+
+def save_project_tracker(project_dir: Path, name: str) -> None:
+    """Record the choice; every other setting in the file stays as it was."""
+    settings = _load_protocol_settings(project_dir)
+    if settings.get("tracker") == name:
+        return
+    settings["tracker"] = name
+    path = _protocol_settings_path(project_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+
+
+# ============================================================================
+# STEPS
+# ============================================================================
+
 def copy_agents(project_name: str, installer: Installer) -> None:
     """Copy code-reviewer and merge-supervisor templates."""
     print("\n[2/6] Copying agents...")
@@ -1438,30 +1518,28 @@ def copy_hooks(installer: Installer) -> None:
 
 def copy_rules_and_skills(with_rules: bool, lang: str,
                           installer: Installer,
-                          with_skills: bool = True) -> None:
-    """Copy beads-workflow rule, every skill, and optional dev rules."""
+                          with_skills: bool = True, tracker=None) -> None:
+    """Copy the tracker's rule, every skill, and optional dev rules."""
     print("\n[4/6] Copying rules and skills...")
+    tracker = tracker or TRACKERS[DEFAULT_TRACKER]
 
     # Determine source directory based on language
     rules_src_dir = TEMPLATES_DIR / ("rules-ru" if lang == "ru" else "rules")
 
-    # Always copy beads workflow — it is the one rule that is not optional.
-    # Use the translated file when the language has one; every translation keeps
-    # the completion-report strings verbatim (`BEAD {ID} COMPLETE`, `Worktree:`,
-    # `Checklist:`) because validate-completion.cjs matches on them.
-    beads_src = rules_src_dir / "beads-workflow.md"
-    if not beads_src.exists():
-        beads_src = TEMPLATES_DIR / "rules" / "beads-workflow.md"
-    if beads_src.exists():
-        installer.install("rules/beads-workflow.md", read_verbatim(beads_src))
+    # Always copy the tracker's workflow — the one rule that is not optional.
+    # Every translation keeps the completion-report strings verbatim
+    # (`BEAD {ID} COMPLETE`, `Worktree:`, `Checklist:`) because
+    # validate-completion.cjs matches on them.
+    rule_src = tracker_template(tracker, tracker.rule, lang)
+    if rule_src.exists():
+        installer.install(f"rules/{tracker.rule}", read_verbatim(rule_src))
 
     # Optional dev rules (from language-specific directory)
     if with_rules:
         note = f" ({lang})" if lang != "en" else ""
         for src in sorted(rules_src_dir.glob("*.md")):
-            if src.name != "beads-workflow.md":
-                installer.install(f"rules/{src.name}", read_verbatim(src),
-                                  note=note)
+            installer.install(f"rules/{src.name}", read_verbatim(src),
+                              note=note)
 
     if with_skills:
         copy_skills(installer)
@@ -1868,6 +1946,23 @@ def _hand_over_template(installer: Installer, template_text: str,
           ".claude/.upgrades/CLAUDE.md")
 
 
+# The line in the CLAUDE.md templates where the tracker's section goes.
+TRACKER_SLOT = "<!-- claude-protocol:tracker -->"
+_TRACKER_SLOT_RE = re.compile(re.escape(TRACKER_SLOT) + r"\r?\n")
+
+
+def claude_md_template(lang: str, tracker) -> str | None:
+    """The CLAUDE.md template in the language asked for (English when it has
+    no translation), with the tracker's section in its slot. None: no template."""
+    src = TEMPLATES_DIR / ("CLAUDE-ru.md" if lang == "ru" else "CLAUDE.md")
+    if not src.exists():
+        src = TEMPLATES_DIR / "CLAUDE.md"
+    if not src.exists():
+        return None
+    section = read_verbatim(tracker_template(tracker, tracker.claude_md_section, lang))
+    return _TRACKER_SLOT_RE.sub(lambda _: section, read_verbatim(src), count=1)
+
+
 def update_claude_md(template_text: str, installer: Installer) -> None:
     """Refresh our block in CLAUDE.md without touching a line the user wrote.
 
@@ -1973,7 +2068,7 @@ def _replace_unparseable_settings(project_dir: Path, dest: Path, src: Path,
 def copy_settings_and_claude_md(project_name: str,
                                 installer: Installer,
                                 with_settings: bool = True,
-                                lang: str = "en") -> None:
+                                lang: str = "en", tracker=None) -> None:
     """Copy settings.json (merge hooks) and refresh our block in CLAUDE.md.
 
     `with_settings` is off when the plugin supplies the hooks: writing our
@@ -1994,13 +2089,10 @@ def copy_settings_and_claude_md(project_name: str,
     # The rules ship in the chosen language and CLAUDE.md did not, so a project
     # installed with --lang ru got Russian rules and English orchestrator
     # instructions. Fall back to English when a translation is missing, the way
-    # the beads-workflow rule does.
-    claude_src = TEMPLATES_DIR / ("CLAUDE-ru.md" if lang == "ru" else "CLAUDE.md")
-    if not claude_src.exists():
-        claude_src = TEMPLATES_DIR / "CLAUDE.md"
-    if claude_src.exists():
-        template_text = read_verbatim(claude_src).replace("[Project]", project_name)
-        update_claude_md(template_text, installer)
+    # the tracker's rule does.
+    template = claude_md_template(lang, tracker or TRACKERS[DEFAULT_TRACKER])
+    if template is not None:
+        update_claude_md(template.replace("[Project]", project_name), installer)
 
     print("  DONE")
 
@@ -2359,6 +2451,7 @@ def _ignore_memory_dir(project_dir: Path, dry_run: bool) -> None:
     print(f"  - {_dry(dry_run)}.gitignore: added {MEMORY_GITIGNORE} ({why})")
 
 
+# Part of the beads tracker: TRACKERS["beads"].import_memory runs it.
 # bd remember kept a project's lessons in bd's database; .memory takes over.
 # Each entry becomes a file of its own, marked source: bd so the memory review
 # can tell an imported fact from one Claude wrote. bd keeps its copy: bd
@@ -2620,7 +2713,7 @@ def import_bd_memory(project_dir: Path, dry_run: bool,
           "/claude-protocol:memory-sort with the plugin, /memory-sort otherwise")
 
 
-def setup_project_memory(project_dir: Path, dry_run: bool) -> None:
+def setup_project_memory(project_dir: Path, dry_run: bool, tracker=None) -> None:
     """Move this project's memory into <project>/.memory. Asks nothing.
 
     The old memory is copied only by the run that points the setting at
@@ -2648,10 +2741,8 @@ def setup_project_memory(project_dir: Path, dry_run: bool) -> None:
             _report_migration(old, report, project_dir, dry_run)
             copies_first = bool(report["copied"] or report["index_lines"])
     if state != "skip":
-        try:
-            import_bd_memory(project_dir, dry_run, dry_run and copies_first)
-        except (OSError, ValueError) as e:
-            print(f"  - could not import bd memory: {e}; bd keeps it, nothing lost")
+        tracker = tracker or TRACKERS[DEFAULT_TRACKER]
+        tracker.import_memory(project_dir, dry_run, dry_run and copies_first)
     if not dry_run:
         new.mkdir(exist_ok=True)
     _ignore_memory_dir(project_dir, dry_run)
@@ -2704,6 +2795,21 @@ def _report_handover(report: dict, dry_run: bool) -> None:
     for command in report["unwired"]:
         print(f"  - unwired hook: {str(command)[:70]}")
     print("  (copies of everything removed are in .claude/.upgrades/)")
+
+
+def _resolve_tracker(project_dir: Path):
+    """The registry entry for this project's tracker; None, said why, if none."""
+    where = f".claude/{PROTOCOL_SETTINGS}"
+    try:
+        name = project_tracker(project_dir)
+    except (OSError, ValueError) as e:
+        print(f"\nERROR: could not read {where}: {e}")
+        return None
+    if name not in TRACKERS:
+        print(f"\nERROR: {where} names the tracker '{name}', which this "
+              f"version does not know. Known: {', '.join(TRACKERS)}.")
+        return None
+    return TRACKERS[name]
 
 
 def bootstrap_project(
@@ -2768,7 +2874,8 @@ def bootstrap_project(
     installer = Installer(project_dir, manifest, force=force, prompt=prompt,
                           dry_run=dry_run)
 
-    if not install_beads(project_dir, dry_run, install_bd):
+    tracker = _resolve_tracker(project_dir)
+    if tracker is None or not tracker.prepare(project_dir, dry_run, install_bd):
         return 1
 
     # Both routes wire the same hooks, and Claude Code merges hooks from every
@@ -2786,12 +2893,14 @@ def bootstrap_project(
     if not project_only:
         copy_agents(resolved_name, installer)
         copy_hooks(installer)
-    copy_rules_and_skills(with_rules, lang, installer, with_skills=not project_only)
+    copy_rules_and_skills(with_rules, lang, installer,
+                          with_skills=not project_only, tracker=tracker)
     copy_settings_and_claude_md(resolved_name, installer,
-                                with_settings=not project_only, lang=lang)
+                                with_settings=not project_only, lang=lang,
+                                tracker=tracker)
     setup_agents_md(project_dir, lang, dry_run, wanted=agents_md)
     setup_gitignore(installer)
-    setup_project_memory(project_dir, dry_run)
+    setup_project_memory(project_dir, dry_run, tracker)
 
     if project_only:
         _report_handover(hand_over_to_plugin(project_dir, manifest, dry_run),
@@ -2819,6 +2928,7 @@ def bootstrap_project(
     manifest["installed_at"] = datetime.now(timezone.utc).isoformat()
     if not dry_run:
         try:
+            save_project_tracker(project_dir, tracker.name)
             save_manifest(project_dir, manifest)
         except OSError as e:
             # The last write of the run, and the one that cannot be shrugged
@@ -2849,7 +2959,7 @@ def bootstrap_project(
     # Post-upgrade health check — never fatal
     if upgrade and not dry_run:
         print("")
-        run_bd_doctor(project_dir)
+        tracker.health_check(project_dir)
 
     print(f"""
 Next steps:
