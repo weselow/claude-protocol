@@ -99,6 +99,22 @@ function ask(reason) {
   process.exit(0);
 }
 
+/**
+ * Let the command run and tell the model something about it. Plain stdout from
+ * a PreToolUse hook that exits 0 reaches only the transcript, never the model;
+ * additionalContext does, without touching the permission decision.
+ */
+function warn(text) {
+  const out = {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      additionalContext: text,
+    },
+  };
+  process.stdout.write(JSON.stringify(out));
+  process.exit(0);
+}
+
 // ---------------------------------------------------------------------------
 // Output helpers (SubagentStop)
 // ---------------------------------------------------------------------------
@@ -849,6 +865,34 @@ function splitCommandSegments(command) {
   return segments.map(s => s.trim()).filter(Boolean);
 }
 
+// A heredoc opener: `<<EOF`, `<<-EOF`, `<<'EOF'`, `<< "EOF"`, but not the
+// here-string `<<<`.
+const HEREDOC = /(^|[^<])<<-?[ \t]*(['"]?)([A-Za-z_][\w-]*)\2/;
+
+// The program the heredoc feeds: python, python3.12, py, node, perl, with or
+// without a directory or .exe in front.
+const INTERPRETER = /(^|[\s;&|(])(?:\S*[\\/])?(python[\d.]*|py|node|perl)(\.exe)?(?=\s|<|$)/;
+
+/**
+ * True when the command feeds a heredoc holding a backslash to an
+ * interpreter. Git Bash on Windows has turned `\n` in such scripts into a real
+ * newline and `\1` into a control byte, quoted delimiter or not, and the
+ * broken file surfaces only later.
+ */
+function interpreterHeredocWithBackslash(command) {
+  const lines = String(command || '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = HEREDOC.exec(lines[i]);
+    if (!m) continue;
+    let end = i + 1;
+    while (end < lines.length && lines[end].replace(/^\t+/, '').trimEnd() !== m[3]) end++;
+    const body = lines.slice(i + 1, end).join('\n');
+    if (INTERPRETER.test(lines[i]) && body.includes('\\')) return true;
+    i = end;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Error logging
 // ---------------------------------------------------------------------------
@@ -1026,6 +1070,8 @@ module.exports = {
   getField,
   deny,
   ask,
+  warn,
+  interpreterHeredocWithBackslash,
   approve,
   block,
   injectText,

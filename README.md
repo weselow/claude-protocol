@@ -59,6 +59,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+- **Rules for the shell and file edits; bash-guard warns about heredoc scripts** — two new rules: `shell-and-files.md` (scripts with backslashes go to a file, line endings, `&&` chains, short output, secrets, long runs) and `shell-windows.md` (Git Bash and PowerShell on Windows only; elsewhere its first line says to skip it). On Windows bash-guard warns, without refusing, when a heredoc holding backslashes is fed to python, node or perl — in any project, with or without a tracker.
+
 ### v3.11.0 (2026-12-01)
 
 - **Hooks with YouTrack** — `templates/hooks/tracker-youtrack.cjs` is the YouTrack adapter of the hooks. The tracker comes from `.claude/protocol.json` first, detection (`.beads/`) second. session-start lists the issues in progress, to verify and ready through the YouTrack REST API (url and project from `.claude/protocol.json`, token from `YOUTRACK_TOKEN`), waiting 4 s at most; no token, no settings or no answer is one line, never a wait. Task worktrees are `.worktrees/<ID>` (a `bd-` prefix is tolerated), and a merged one names its issue's state. bash-guard checks nothing with YouTrack: the `git worktree add` ban and the `bd` checks stay with beads. Not done: refusing to close an epic with open children in YouTrack — issues close through the MCP tool, which bash-guard does not see.
@@ -341,6 +343,8 @@ Full details: [docs/decisions-en.md](docs/decisions-en.md)
     logging-standard.md
     tdd-workflow.md
     resilience-standard.md
+    shell-and-files.md
+    shell-windows.md
   skills/
     project-discovery/      # Extracts project conventions
     bead-review/            # Review procedure and the request form
@@ -720,6 +724,8 @@ Included by default. Skip with `--no-rules`. Russian version: `npx claude-protoc
 | logging-standard | Trigger-based: "creating API endpoint → add logging". Covers external calls, payments, auth, background jobs. Sentry + Seq. |
 | tdd-workflow | Trigger-based: "new function → write test first". RED → GREEN → REFACTOR cycle. Clear exceptions (configs, DTOs, migrations). |
 | resilience-standard | Trigger-based: "calling external API → what if timeout/5xx?". Covers DB, payments, files, background jobs. Strategies: retry, fallback, circuit breaker, compensation. |
+| shell-and-files | Trigger-based: shell commands and script edits. Scripts with backslashes go to a file, not a heredoc; mixed line endings stay as they are; `&&` between dependent steps; find before reading; secrets never printed; long runs awaited with a timeout. |
+| shell-windows | Read only under Git Bash or PowerShell on Windows: MSYS path conversion, CRLF from Python text mode and `sed -i`, quotes in `git commit` from PowerShell, .NET ignoring `cd`. |
 
 ## FAQ
 
