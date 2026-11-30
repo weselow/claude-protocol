@@ -18,10 +18,12 @@ Steps 1–3 happen in plan mode. Leave it once, after step 3.
 
 ## Step 1 — understanding
 
-- Do not read code until you have 2–3 entry points: a file, a database table, a
-  handler route, a component. Not in the request — ask in one sentence. Do not
-  pick them yourself.
-- Read only what was named, plus one level deeper. Need another file — ask.
+- Start from 2–3 entry points: a file, a database table, a handler route, a
+  component. Talking with the user and the request names none — ask in one
+  sentence instead of searching the project. Working from a task — take them
+  from the task.
+- Read only what was named, plus one level deeper. Need another file — ask the
+  user, or as an implementer say why in the report.
 - Result is a table: what exists now / what the problem is / what changes / what
   it becomes, across three levels: interface, database, external links. A level
   is not involved — write "not affected". No empty cells.
@@ -45,6 +47,9 @@ Steps 1–3 happen in plan mode. Leave it once, after step 3.
 - Ask for the leash length: 1 — do it all; 2 — stop after each item; 3 — save
   the plan only, do nothing.
 - Reworking the plan — show what changed against the previous version.
+- Code rules load only once a code file is opened, and a plan comes before
+  that: read `tdd-workflow.md`, `implementation-standard.md`,
+  `logging-standard.md` and `resilience-standard.md` in `.claude/rules/` yourself.
 
 Plan accepted — continue with your tracker's workflow rule in `.claude/rules/`:
 size check, create tasks, dispatch. Not repeated here.
