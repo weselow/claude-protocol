@@ -1783,12 +1783,14 @@ class TestRuleSets:
             text = (rule.read_text(encoding="utf-8")).lower()
             assert any(w in text for w in ("trigger", "триггер", "when", "когда")), rule.name
 
-    def test_pre_code_workflow_defers_to_beads_workflow(self):
-        """The gates end at the plan; sizing and bead creation live in
-        beads-workflow.md. Restating them there would be a second copy."""
+    def test_pre_code_workflow_defers_to_the_tracker_rule(self):
+        """The gates end at the plan; sizing and task creation live in the
+        tracker's workflow rule, whichever tracker the project uses.
+        Restating them there would be a second copy."""
         for rules_dir in (RULES_EN, RULES_RU):
             text = (rules_dir / "pre-code-workflow.md").read_text(encoding="utf-8")
-            assert "beads-workflow.md" in text
+            assert "`.claude/rules/`" in text
+            assert ">3 files" not in text and ">50 lines" not in text
 
     def test_implementation_standard_defers_to_pre_code_workflow(self):
         """The 'process with user' section moved out; a pointer stays behind."""
@@ -3446,6 +3448,75 @@ class TestAgentsPreloadShippedSkills:
         """A model in the agent file outranks CLAUDE_CODE_SUBAGENT_MODEL and
         the session's own model; the review is only as good as that model."""
         assert not _frontmatter_list(REVIEWER, "model")
+
+
+# ============================================================================
+# Review and merge work with either tracker
+# ============================================================================
+# One code-reviewer and one bead-review skill serve beads and YouTrack: the
+# plugin ships templates/skills as one folder, so a second copy of the skill
+# would reach every project. The tracker's commands sit in one section of the
+# skill; the reviewer may call the YouTrack MCP tools it names. An entry in an
+# agent's tools that resolves to nothing is dropped, and only a list where
+# nothing resolves stops the agent, so a project without YouTrack keeps the
+# reviewer working on its built-in tools.
+
+SKILL_DIR = TEMPLATES_DIR / "skills" / "bead-review"
+MERGER = TEMPLATES_DIR / "agents" / "merge-supervisor.md"
+YOUTRACK_REVIEW_TOOLS = {"mcp__youtrack__get_issue",
+                         "mcp__youtrack__add_issue_comment",
+                         "mcp__youtrack__update_issue"}
+BD_COMMAND = re.compile(r"\bbd (show|comments|update|create|close)\b")
+
+
+def _section(text, heading):
+    """The body of a Markdown section, up to the next heading of its level."""
+    level = heading.split(" ")[0]
+    start = text.index(heading + "\n")
+    rest = text[start + len(heading) + 1:]
+    end = re.search(rf"^{level} ", rest, re.M)
+    return rest[:end.start()] if end else rest
+
+
+class TestReviewWorksWithEitherTracker:
+    def test_the_reviewer_may_call_youtrack(self):
+        tools = set(_frontmatter_list(REVIEWER, "tools"))
+        assert YOUTRACK_REVIEW_TOOLS <= tools
+
+    def test_the_reviewer_still_starts_without_youtrack(self):
+        """Without a youtrack server the MCP entries resolve to nothing; the
+        built-in tools have to be there for the list to resolve at all."""
+        tools = set(_frontmatter_list(REVIEWER, "tools"))
+        assert {"Read", "Grep", "Glob", "Bash"} <= tools
+
+    def test_tracker_commands_live_in_one_section(self):
+        text = bootstrap._lf(read_verbatim(SKILL_DIR / "SKILL.md"))
+        section = _section(text, "## Tracker commands")
+        for name in ("bd show", "bd comments add",
+                     "get_issue", "add_issue_comment", "update_issue"):
+            assert name in section, f"the tracker section does not name {name}"
+        outside = text.replace(section, "")
+        assert not BD_COMMAND.search(outside), BD_COMMAND.search(outside).group()
+        assert not BD_COMMAND.search(read_verbatim(SKILL_DIR / "handoff.md"))
+
+    @pytest.mark.parametrize("path", [SKILL_DIR / "SKILL.md", MERGER],
+                             ids=lambda p: p.name)
+    def test_marker_warning_names_both_markers(self, path):
+        """validate-completion.cjs reads BEAD <id> COMPLETE and TASK <id>
+        COMPLETE alike; a warning naming one leaves the other unguarded."""
+        text = bootstrap._lf(read_verbatim(path))
+        warning = next(p for p in text.split("\n\n") if "COMPLETE" in p)
+        assert "BEAD" in warning and "TASK" in warning, warning
+
+    def test_merge_supervisor_reads_either_tracker(self):
+        text = read_verbatim(MERGER)
+        assert "bd show" in text and "get_issue" in text
+
+    @pytest.mark.parametrize("lang", ["rules", "rules-ru"])
+    def test_pre_code_workflow_names_no_tracker(self, lang):
+        text = read_verbatim(TEMPLATES_DIR / lang / "pre-code-workflow.md")
+        assert "beads-workflow.md" not in text
+        assert not BD_COMMAND.search(text)
 
 
 # ============================================================================

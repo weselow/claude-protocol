@@ -1,11 +1,11 @@
 ---
 name: bead-review
-description: Review the work done on a beads task (a bead) and hand the findings back to its author - check the branch, PR or commit range against the task and its acceptance criteria, pin the verdict to a head SHA, and number findings R1, R2... so they keep their ids across re-reviews. Use it whenever someone asks to review, check or accept the implementation of a bead, a bd-<id> branch, a PR or a base..head range tied to a task, or to re-review after fixes - including right after an implementer leaves AWAITING REVIEW, and even when the request just says "review this" in a project that tracks work in beads. It reports; it does not edit code, merge PRs or close beads.
+description: Review the work done on a task (a bead, or an issue in YouTrack) and hand the findings back to its author - check the branch, PR or commit range against the task and its acceptance criteria, pin the verdict to a head SHA, and number findings R1, R2... so they keep their ids across re-reviews. Use it whenever someone asks to review, check or accept the implementation of a bead, a YouTrack issue, a bd-<id> branch, a PR or a base..head range tied to a task, or to re-review after fixes - including right after an implementer leaves AWAITING REVIEW or sets an issue To Verify, and even when the request just says "review this" in a project that tracks work in beads or YouTrack. It reports; it does not edit code, merge PRs or close tasks.
 ---
 
-# Bead review
+# Task review
 
-Check what an implementer built for a bead and tell them, with evidence, what
+Check what an implementer built for a task and tell them, with evidence, what
 has to change. The result is a report. The review never changes the code it
 looks at.
 
@@ -14,18 +14,49 @@ agent that reads SKILL.md files can follow it. What is specific to Claude Code
 is in the last section. [handoff.md](handoff.md) is the short form an
 implementer or a lead fills in to ask for a review.
 
+The task lives in a tracker: beads (a bead, `bd` on the command line) or
+YouTrack (an issue, the tools of the `youtrack` MCP server). The procedure
+says "read the task" and "post on the task"; the next section is the one
+place that says how.
+
+## Tracker commands
+
+Which tracker the project uses, its rules say: `.claude/rules/beads-workflow.md`
+for beads, `.claude/rules/youtrack-workflow.md` for YouTrack. Without either,
+the task id tells: `proj-42` or `proj-42.3` with a `.beads/` directory in
+the repository is a bead, `PROJ-42` is a YouTrack issue.
+
+| Step | beads | YouTrack |
+|---|---|---|
+| Read the task with its comments | `bd show <id>`, `bd comments <id>` | `get_issue` with the id; recent comments come with it, raise `recentCommentsCount` for a long thread |
+| Children of an epic | `bd children <id>` | `search_issues` with `subtask of: <id>`; one answer holds about 20 issues, page on with `offset` |
+| Submitted for review looks like | comment `AWAITING REVIEW`, status `in_progress` | State `To Verify` (read back in the server's language, such as `Подлежит проверке`) |
+| Post the report | `bd comments add <id> -f <file>`, the file starting `REVIEW round <n> at <short SHA>: <verdict>` | `add_issue_comment`, the text starting with the reviewer's role label as the tracker rule spells it (`[reviewer]`; `[проверяющий]` in the Russian rule), then `REVIEW round <n> at <short SHA>: <verdict>` |
+| After the verdict | nothing: the status stays `in_progress` | `changes needed`: `update_issue` with `customFields: {"State": "In Progress"}`; `no blocking findings`: the state stays `To Verify` |
+| The user's step, never yours | close the bead, change its status | set `Done` |
+
+The file for `bd comments add` goes in a temporary directory outside the
+repository, so the tree stays as you found it. YouTrack comments are posted
+under the user's account; the role label at the start is what tells them apart.
+Write field values in English, as the table does: YouTrack takes them that
+way and answers in its own language.
+
+No tracker at hand (no `bd`, no YouTrack tools): ask for the task text and
+its acceptance criteria pasted in full, and deliver the report in the
+conversation.
+
 ## Boundaries
 
 Unless the request says otherwise:
 
-- Deliver the report in the conversation. Post it as a PR or bead comment
-  only when asked to, and then post the same text.
-- As a subagent reviewing a bead, post the full report as a bead comment
-  (`bd comments add`) and return a short one to whoever dispatched you: at
-  most 15 lines — verdict, head SHA, one line per finding (id, severity, what,
+- Deliver the report in the conversation. Post it as a PR comment or a
+  comment on the task only when asked to, and then post the same text.
+- As a subagent reviewing a task, post the full report on the task (Tracker
+  commands) and return a short one to whoever dispatched you: at most 15
+  lines — verdict, head SHA, one line per finding (id, severity, what,
   `path:line`), and where the full report is. Every line you return stays in
   the lead's context for the rest of its session; the full report is one
-  `bd comments` away. No bead to post on — the full report is your final
+  read of the task away. No task to post on — the full report is your final
   message.
 - Change nothing: no edits, commits, pushes or rebases, no switching branches
   in someone's working copy. Running tests and reproductions is fine; leave
@@ -35,9 +66,9 @@ Unless the request says otherwise:
   tool allows (`python -B -m pytest -p no:cacheprovider` leaves none), and
   never clean ignored files away: `git clean -X` would also take the author's
   `.env` and installed dependencies.
-- Never merge a PR, create or close a bead, or change a bead's status. In the
-  beads workflow the implementer leaves the comment `AWAITING REVIEW` with the
-  bead still `in_progress`, and the user closes it after merging the PR. "No
+- Never merge a PR, create or close a task, or change its status beyond the
+  one step Tracker commands gives the reviewer. The implementer submits the
+  work for review, and the user closes the task after merging the PR. "No
   blocking findings" means ready for the user's decision, nothing more.
 - Fixing the findings is separate work. If you are asked to fix them too,
   deliver the report first.
@@ -46,14 +77,14 @@ Unless the request says otherwise:
 
 | Input | Where it usually comes from |
 |---|---|
-| Bead id | the request; `bd show <id>`. Without access to `bd`: the task text and acceptance criteria, pasted in full |
-| What to review | a PR (number or link); a repository and `base..head`; or the branch `bd-<id>` |
-| Author's checks | the hand-off or the bead comments: commands run and their results |
+| Task id | the request; read the task (Tracker commands). No tracker at hand: the task text and acceptance criteria, pasted in full |
+| What to review | a PR (number or link); a repository and `base..head`; or the task's branch (`bd-<id>` for a bead, `<ID>` for a YouTrack issue) |
+| Author's checks | the hand-off or the task's comments: commands run and their results |
 | Known limits | the hand-off: what is not done or not verified, and why |
 | Points to cover | the request or the hand-off, if the requester named any: what to look at in particular |
 | For a re-review | the previous report (or its findings) and the new head SHA |
 
-Find what you can yourself: the bead, its comments, the PR, the branch, the
+Find what you can yourself: the task, its comments, the PR, the branch, the
 merge base. Ask only for what cannot be derived, such as which of two open PRs
 is meant. When one input is missing but the rest is enough, review what you
 can and name the gap under "Not covered".
@@ -63,7 +94,7 @@ can and name the gap under "Not covered".
 1. **Read the project's rules**: `CLAUDE.md` or `AGENTS.md` and the rule files
    they point to (for example `.claude/rules/*.md`). Checklists there
    (implementation, tests, logging, error handling) are review criteria too.
-2. **Read the task**: `bd show <id>` and `bd comments <id>`. Turn the
+2. **Read the task** with its comments (Tracker commands). Turn the
    description and the acceptance criteria into a numbered list. Comments
    often carry decisions made after the description was written, and a later
    decision by the user overrides the description. For an epic, read the
@@ -234,9 +265,9 @@ is at `head`, in code the change calls, reuses or sits next to, which you met
 while checking the change. Do not go looking for these elsewhere. Show that
 it predates the change (`git blame <base> -- <path>`, or the code quoted from
 `git show <base>:<path>`), say how the change reaches it, and give it the
-priority it would have as a new defect: that is a suggestion for the bead
+priority it would have as a new defect: that is a suggestion for the task
 that will track it. It does not count toward the verdict and is not the
-implementer's to fix. It needs a bead of its own, which the lead or the user
+implementer's to fix. It needs a task of its own, which the lead or the user
 files; the reviewer does not. If the change makes the old defect worse or
 reachable in a new way, for example a new caller passes untrusted input to
 it, that part is a defect of this change. An old defect the task asked to fix
@@ -254,7 +285,7 @@ which one). Otherwise `no blocking findings`.
 
 ### Security in a public repository
 
-A public repository, its PRs and often its beads are read by anyone,
+A public repository, its PRs and often its tasks are read by anyone,
 including people who could attack a version without the fix. What you write
 about a security defect should help the author and nobody else:
 
@@ -267,7 +298,7 @@ about a security defect should help the author and nobody else:
   tests of the fix, so point to the test instead.
 - Text that hands someone an attack is a defect of its own: a working
   payload, or directions to where untrusted input reaches a flaw, in
-  committed docs, code comments, commit messages, or the PR or bead
+  committed docs, code comments, commit messages, or the PR or task
   description. Report it by its place, without quoting it, usually as P2:
   it has to go before the merge. Payloads inside tests are fine.
 
@@ -277,7 +308,7 @@ Plain Markdown in this order. Leave out a section that would be empty, except
 "Checks run" and "Not covered".
 
 ```text
-## Review of <bead-id>: <bead title>
+## Review of <task-id>: <task title>
 Head: <full head SHA> (<PR #n or branch name>)
 Base: <full base SHA>
 Merge outlook: up to date | clean | conflicts in <paths> | not checked (<why>)
@@ -333,7 +364,7 @@ and tools look for stays exactly as the form writes it: the labels `Head:`,
 `Base:`, `Merge outlook:`, `Round:` and `Verdict:`, the ids `R1`, `R2`...,
 the priorities `P1` to `P3`, the verdicts, the `Merge outlook` keywords, the
 marks met, not met and not verified, the re-review statuses, and the
-`REVIEW round` line of a bead comment.
+`REVIEW round` line of a comment on the task.
 
 ## Re-review
 
@@ -355,7 +386,7 @@ Input: the previous report, or its findings, and the new head SHA.
    - `answered`, for a question: say whether the answer settles it. If the
      answer shows a defect, the finding keeps its id and moves to Defects
      with a priority.
-   - `moved to <bead-id>`, for a finding along the way: it now has a bead of
+   - `moved to <task-id>`, for a finding along the way: it now has a task of
      its own and is not repeated after this.
 4. A problem that is still there keeps its old id; it is never filed again
    under a new one. New findings, and only those, continue the sequence: after
@@ -368,7 +399,7 @@ Input: the previous report, or its findings, and the new head SHA.
    R1 [P1] fixed: <evidence at the new head>
    R2 still open: <why>
    R3 withdrawn: <why it was wrong>
-   R4 [P1] moved to proj-57: <the bead that now tracks it>
+   R4 [P1] moved to proj-57: <the task that now tracks it>
    ```
 
    Findings that are still open appear again in full, under their old ids, in
@@ -380,11 +411,9 @@ Input: the previous report, or its findings, and the new head SHA.
 - Asked to post it on the PR: `gh pr comment <n> --body-file -` with the same
   text on standard input. In a fork, add `--repo <owner>/<name>`, or it may
   land in the repository the fork came from.
-- Asked to post it on the bead: `bd comments add <id> -f <file>`, with the
-  report starting `REVIEW round <n> at <short SHA>: <verdict>`. Put that file
-  in a temporary directory outside the repository, so the tree stays as you
-  found it.
-- Nothing else changes: no status, no close, no merge.
+- Asked to post it on the task, or as a subagent: the "Post the report" row
+  of Tracker commands, then its "After the verdict" row.
+- Nothing else changes: no other status, no close, no merge.
 
 ## Claude Code
 
@@ -395,13 +424,13 @@ Input: the previous report, or its findings, and the new head SHA.
   [handoff.md](handoff.md) as the prompt. It returns the report to the lead,
   who passes it on. When the lead writes the prompt in a language other than
   the user's, the `Language` line names the user's language.
-- **Directly**: `/bead-review <bead-id> [PR or base..head]` in a project
+- **Directly**: `/bead-review <task-id> [PR or base..head]` in a project
   installed with `npx claude-protocol init`; `/claude-protocol:bead-review`
   with the plugin. `/code-review` is Claude Code's own PR review, a different
   skill; this one is named `bead-review` so that it does not replace it.
-- **Never `BEAD` and `COMPLETE` on one line.** The project's completion hook
-  (`validate-completion.cjs`) reads such a line as an implementer's
-  completion report and checks the worktree against it, so a review that
-  carries one gets stopped. The report form above has none. When evidence
+- **Never `BEAD` or `TASK` on one line with `COMPLETE`.** The project's
+  completion hook (`validate-completion.cjs`) reads such a line as an
+  implementer's completion report and checks the worktree against it, so a
+  review that carries one gets stopped. The report form above has none. When evidence
   would quote such a line (from an implementer's report, a rule file or the
   hook's tests), describe it in words or cite `path:line` instead.
