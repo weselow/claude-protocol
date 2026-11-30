@@ -106,10 +106,73 @@ describe('bash-guard hook', () => {
       expect(result.stdout).toContain('bd worktree create');
     });
 
+    // The hook does not read git's options: any command with git in it that
+    // has the words `worktree add` in a row is refused. Forms the old option
+    // parser let through.
     it.each([
-      'git -C .. worktree remove --force ../y',
+      'git --git-dir="a b" worktree add ../y',
+      'git -c user.name="A B" worktree add ../y',
+      'git -c core.sshCommand="ssh -i key" worktree add ../y',
+      'git --work-tree="M:/my dir" worktree add ../y',
+      'git -C "M:/my dir" -c user.name="A B" worktree add ../y',
+      'git -C $(git rev-parse --show-toplevel) worktree add ../y',
+      'git -C "$(git rev-parse --show-toplevel)" worktree add ../y',
+      'git -C "a\\" b" worktree add ../y',
+      'git.exe worktree add ../y',
+      'GIT.EXE worktree add ../y',
+      '/usr/bin/git worktree add ../y',
+      'C:\\Git\\cmd\\git.exe worktree add ../y',
+      '"C:/Program Files/Git/cmd/git.exe" worktree add ../y',
+      'GIT_DIR=.git git worktree add ../y',
+      'command git worktree add ../y',
+      'env GIT_DIR=.git git worktree add ../y',
+      'git   worktree    add ../y',
+      'git "worktree" \'add\' ../y',
+      'git -c alias.w=worktree w add ../y',
+      'git -c alias.w="worktree add" w ../y',
+      'git config alias.w worktree',
+      'git config --global alias.w worktree',
+      'git config --global alias.wt "worktree add"',
+      'cd .. && git.exe -C x worktree add ../y',
+      // Quotes are read left to right: the apostrophe inside "O'Brien" opens nothing.
+      'git -c user.name="O\'Brien" worktree add ../x \'y\'',
+      // The shell runs $(...) and backticks inside double quotes.
+      'echo "$(git worktree add ../x)"',
+      'x="$(git worktree add ../x)"',
+      'echo "`git worktree add ../x`"',
+    ])('denies git worktree add written as: %s', (command) => {
+      const result = runHook(makeInput(command));
+      expect(result.stdout).toContain('deny');
+      expect(result.stdout).toContain('bd worktree create');
+    });
+
+    // The price of not parsing git's options: a refusal costs one turn.
+    it.each([
       // -C takes the next word as a directory: this is `git add file`.
       'git -C worktree add file',
+    ])('refuses, knowingly, %s', (command) => {
+      const result = runHook(makeInput(command));
+      expect(result.stdout).toContain('deny');
+    });
+
+    it.each([
+      'git -C .. worktree remove --force ../y',
+      'git -C "M:/my dir" worktree list',
+      'git -C .. worktree prune',
+      'git worktree remove add',
+      'git checkout -b worktree-add',
+      'git commit -m "worktree: add a note"',
+      'git add worktree',
+      'echo worktree add',
+      'git -c alias.w=log w',
+      // Quoted text with a space in it is a message or a pattern, not words.
+      "git log --grep 'worktree add'",
+      'git commit -m "fix(bash-guard): refuse git worktree add without parsing"',
+      'git stash push -m "worktree add wip"',
+      'git grep -n "worktree add"',
+      'git commit -m "$(cat <<\'EOF\'\nfix: refuse git worktree add\nEOF\n)"',
+      'git commit -m "$(cat <<EOF\nfix: refuse git worktree add\nEOF\n)"',
+      'git commit -m "O\'Brien: worktree add note"',
     ])('allows %s', (command) => {
       const result = runHook(makeInput(command));
       expect(result.stdout).toBe('');
