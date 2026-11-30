@@ -7,9 +7,11 @@ This project is set up for Claude Code, and its instructions live in other
 files. Before you start any work, read these files and follow them:
 
 1. `CLAUDE.md` in the project root.
-2. Every `.md` file in `.claude/rules/`.
+2. Every `.md` file in `.claude/rules/`. A file whose header has a `paths:`
+   field — read it when you touch files matching those patterns.
 3. `.memory/MEMORY.md`, if it exists — the index of the project's memory. Open
    the entries it lists when they fit the task.
+4. Writing code on a task — `.claude/executor.md` too.
 
 Where to write memory: follow the "Memory: where to write" block in
 `~/.claude/CLAUDE.md`, if that file has one. Otherwise write to `.memory/` in

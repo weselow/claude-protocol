@@ -1420,6 +1420,11 @@ PROTOCOL_SETTINGS = "protocol.json"  # .claude/protocol.json: the project's choi
 class BeadsTracker:
     name = "beads"
     rule = "beads-workflow.md"             # installed as .claude/rules/<rule>
+    # Installed as .claude/<executor>, outside rules/, so Claude Code does not
+    # load it into every session; memory-pointer.cjs hands it to the agent
+    # that writes code. Every tracker installs it under the same name, so a
+    # switch of trackers replaces it and leave_tracker has nothing to remove.
+    executor = "executor.md"
     claude_md_section = "CLAUDE-section.md"
     # Stays where the plugin finds it: hook-utils.cjs loads the adapter from
     # beside itself. Skills are shared by every tracker (bead-review included).
@@ -1469,6 +1474,7 @@ class YoutrackTracker:
     """
     name = "youtrack"
     rule = "youtrack-workflow.md"
+    executor = "executor.md"
     claude_md_section = "CLAUDE-section.md"
     hook = "tracker-youtrack.cjs"
     data_dir = None
@@ -1646,13 +1652,17 @@ def copy_rules_and_skills(with_rules: bool, lang: str,
     # Determine source directory based on language
     rules_src_dir = TEMPLATES_DIR / ("rules-ru" if lang == "ru" else "rules")
 
-    # Always copy the tracker's workflow — the one rule that is not optional.
-    # Every translation keeps the completion-report strings verbatim
-    # (`BEAD {ID} COMPLETE`, `Worktree:`, `Checklist:`) because
-    # validate-completion.cjs matches on them.
+    # Always copy the tracker's workflow — the one rule that is not optional —
+    # and its executor.md. Every translation of executor.md keeps the
+    # completion-report strings verbatim (`BEAD {ID} COMPLETE`, `Worktree:`,
+    # `Checklist:`) because validate-completion.cjs matches on them.
     rule_src = tracker_template(tracker, tracker.rule, lang)
     if rule_src.exists():
         installer.install(f"rules/{tracker.rule}", tracker.render(read_verbatim(rule_src)))
+    # The executor's part of the workflow, where the completion report lives.
+    executor_src = tracker_template(tracker, tracker.executor, lang)
+    if executor_src.exists():
+        installer.install(tracker.executor, tracker.render(read_verbatim(executor_src)))
 
     # Optional dev rules (from language-specific directory)
     if with_rules:

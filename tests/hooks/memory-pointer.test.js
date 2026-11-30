@@ -51,10 +51,10 @@ function configDir({ choice, withIndex = true, indexText = '- shared fact\n' } =
   return { dir, index: path.join(shared, 'MEMORY.md') };
 }
 
-function runHook(projectDir, config) {
+function runHook(projectDir, config, agentType = 'general-purpose') {
   return spawnSync(process.execPath, [HOOK_PATH], {
     cwd: projectDir,
-    input: JSON.stringify({ hook_event_name: 'SubagentStart', agent_type: 'general-purpose' }),
+    input: JSON.stringify({ hook_event_name: 'SubagentStart', agent_type: agentType }),
     encoding: 'utf8',
     timeout: 30000,
     env: {
@@ -153,6 +153,54 @@ describe('memory-pointer (SubagentStart)', () => {
     const line = pointer(runHook(dir, configDir()));
 
     expect(line).toContain(path.join(dir, '.memory', 'MEMORY.md'));
+  });
+
+  describe('executor instructions', () => {
+    const EXECUTOR = '# Executor\n\nBEAD {BEAD_ID} COMPLETE\n';
+
+    function withExecutor(dir) {
+      fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+      fs.writeFileSync(path.join(dir, '.claude', 'executor.md'), EXECUTOR);
+      return dir;
+    }
+
+    it.each(['general-purpose', 'claude'])('hands .claude/executor.md to %s', (type) => {
+      const text = pointer(runHook(withExecutor(repo()), configDir(), type));
+
+      expect(text).toContain('BEAD {BEAD_ID} COMPLETE');
+    });
+
+    it.each([
+      'code-reviewer', 'claude-protocol:code-reviewer', 'merge-supervisor',
+      'Explore', 'Plan', '',
+    ])('gives nothing to %s', (type) => {
+      expect(pointer(runHook(withExecutor(repo()), configDir(), type))).toBeNull();
+    });
+
+    it('comes before the memory line, which still reaches the reviewer alone', () => {
+      const dir = withExecutor(repo());
+      const index = withProjectMemory(dir);
+
+      const executor = pointer(runHook(dir, configDir()));
+      const reviewer = pointer(runHook(dir, configDir(), 'code-reviewer'));
+
+      expect(executor.indexOf('# Executor')).toBe(0);
+      expect(executor).toContain(index);
+      expect(reviewer).toContain(index);
+      expect(reviewer).not.toContain('Executor');
+    });
+
+    it('from a worktree, reads the main checkout\'s copy', () => {
+      const main = withExecutor(repo());
+      const worktree = path.join(main, '.worktrees', 'bd-y');
+      git(main, 'worktree', 'add', '-q', '-b', 'bd-y', worktree);
+
+      expect(pointer(runHook(worktree, configDir()))).toContain('BEAD {BEAD_ID} COMPLETE');
+    });
+
+    it('says nothing when the project has no executor.md', () => {
+      expect(pointer(runHook(repo(), configDir()))).toBeNull();
+    });
   });
 
   it('survives an unreadable shared-memory state file', () => {

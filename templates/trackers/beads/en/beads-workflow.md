@@ -68,64 +68,15 @@ submitted, **still `in_progress`** → the user closes it after merging the PR.
 An epic goes `in_progress` with its first child and stays there until every
 child is done. Never leave a bead `in_progress` across sessions without a reason.
 
-## Task Start
+## The executor's part
 
-1. Parse BEAD_ID from dispatch prompt
-2. Create worktree (MUST use bd, not raw git — see Banned):
-   ```bash
-   bd worktree create .worktrees/bd-{BEAD_ID} --branch bd-{BEAD_ID}
-   cd .worktrees/bd-{BEAD_ID}
-   ```
-   It shares the main repo's database — labels like `none` or
-   `local (no redirect)` are cosmetic, not breakage. Anything odd around
-   worktrees and bd: search project and shared memory for "worktree" before
-   investigating.
-3. `bd update {BEAD_ID} --status in_progress` — and the parent epic too, if it
-   is still `open`
-4. Read the context you were given: `bd show {BEAD_ID}` and `bd comments {BEAD_ID}`
-
-## During Implementation
-
-- Work ONLY in your worktree: `.worktrees/bd-{BEAD_ID}/`
-- Commit frequently with descriptive messages
-- Log progress: `bd comments add {BEAD_ID} "Completed X, working on Y"`
-- Do not file incidental findings as beads yourself — one line in the report,
-  `Found along the way: …`; the orchestrator decides
-
-## Task Completion
-
-All of it, in order:
-
-1. **Self-verify:** re-read the description with `bd show {BEAD_ID}` and check
-   every requirement in it. Something missing — implement it now, do not skip.
-2. `git add -A && git commit -m "..."` then `git push origin bd-{BEAD_ID}`
-3. `bd comments add {BEAD_ID} "Completed: [summary]"`, then a second comment
-   `AWAITING REVIEW`. Leave the bead `in_progress` — the user closes it.
-4. Return the completion report (the checklist is MANDATORY — the hook blocks
-   a report without it):
-   ```
-   BEAD {BEAD_ID} COMPLETE
-   Worktree: .worktrees/bd-{BEAD_ID}
-   Checklist:
-   - [x] requirement 1 from description
-   - [x] requirement 2 from description
-   Files: [names only]
-   Tests: pass
-   Summary: [1 sentence]
-   Found along the way: [one line, or no line at all]
-   ```
-   Nothing after it but decisions the orchestrator should check, one line
-   each. The details are in the commits and `bd comments`; every line you
-   return stays in the orchestrator's context for the rest of its session.
+Start, work and the completion report of the agent writing the code are in
+`.claude/executor.md`. A hook hands that file to the agent at start, so it is
+not in the orchestrator's context.
 
 ## Banned
 
 - Working directly on main branch
-- Implementing without BEAD_ID
-- Merging your own branch (user merges via PR)
-- Editing files outside your worktree
-- Filing incidental beads from a worktree — the finding goes in the report line
+- Merging a bead's branch yourself (user merges via PR)
 - Raw `git worktree add` — it creates a shadow `.beads/` copy, leaks dolt
-  processes and loses bead data. Use `bd worktree create`. Removing one with
-  raw `git worktree remove --force` + `git worktree prune` IS allowed, because
-  `bd worktree remove` is broken on Windows (bug u51).
+  processes and loses bead data. Use `bd worktree create`.

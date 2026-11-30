@@ -59,6 +59,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+- **Executor instructions out of the always-loaded rules** — task start, work, worklog and the completion report moved from `beads-workflow.md` / `youtrack-workflow.md` and `pre-code-workflow.md` into `.claude/executor.md`, installed outside `.claude/rules/`. The `memory-pointer` hook hands it to code-writing agents at start (not to code-reviewer, merge-supervisor, Explore, Plan); the orchestrator no longer carries ~3–4 thousand characters of it. It adds a few lessons: start from fresh `origin/main`, stay in your worktree, take down junctions before removing a worktree on Windows. The AGENTS.md block points other tools at it.
+
 ### v3.11.0 (2026-12-01)
 
 - **Hooks with YouTrack** — `templates/hooks/tracker-youtrack.cjs` is the YouTrack adapter of the hooks. The tracker comes from `.claude/protocol.json` first, detection (`.beads/`) second. session-start lists the issues in progress, to verify and ready through the YouTrack REST API (url and project from `.claude/protocol.json`, token from `YOUTRACK_TOKEN`), waiting 4 s at most; no token, no settings or no answer is one line, never a wait. Task worktrees are `.worktrees/<ID>` (a `bd-` prefix is tolerated), and a merged one names its issue's state. bash-guard checks nothing with YouTrack: the `git worktree add` ban and the `bd` checks stay with beads. Not done: refusing to close an epic with open children in YouTrack — issues close through the MCP tool, which bash-guard does not see.
@@ -332,6 +334,8 @@ Full details: [docs/decisions-en.md](docs/decisions-en.md)
   hooks/                    # 4 Node.js hooks (2 enforcement, session
                             # start, memory pointer), shared utils, the
                             # update checker
+  executor.md               # Start, work, completion report — for the agent
+                            # writing code; handed over by memory-pointer
   rules/
     beads-workflow.md       # Task lifecycle, bd command reference
     pre-code-workflow.md    # Three gates before any edit
@@ -689,7 +693,7 @@ can follow it too.
 | bash-guard | PreToolUse (Bash) | Blocks raw `git worktree add`. Requires description on `bd create`. Validates epic close (all children done, PR merged). Every command in a chain is checked, not just the first; agents are checked too. |
 | validate-completion | SubagentStop | Holds a completion report (`BEAD <id> COMPLETE` or `TASK <id> COMPLETE`) to the facts: checklist ticked, worktree committed, branch pushed. Blocks in every permission mode. |
 | session-start | SessionStart | Beads in progress, ready, blocked and stale; worktrees of merged branches, open PRs, a `bd` older than the rules need, a newer claude-protocol; pulls the shared memory. |
-| memory-pointer | SubagentStart | One line for each agent: where the project memory (`.memory/MEMORY.md` of the main checkout) and the shared memory are. Silent when there is none. |
+| memory-pointer | SubagentStart | `.claude/executor.md` for agents that write code (not code-reviewer, merge-supervisor, Explore, Plan), and one line for each agent: where the project memory (`.memory/MEMORY.md` of the main checkout) and the shared memory are. Silent when there is neither. |
 | update-check | — | Not a hook: the helper `session-start` spawns so the version check gets a time limit of its own. Answer cached for a day; silent on any failure. |
 | hook-utils | — | Shared utilities: project-dir resolution, command splitting, deny/ask/block, execCommand, `selectTracker()`. |
 | tracker-beads | — | Not a hook: the beads adapter. The task lists, the bash checks, worktree naming and the `bd` version warning live here; the hooks above know only its interface. |

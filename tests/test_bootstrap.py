@@ -1768,12 +1768,25 @@ class TestRuleSets:
             assert _cyrillic(rule.read_text(encoding="utf-8")), f"{rule.name} is not translated"
 
     @pytest.mark.parametrize("rules_dir", TRACKER_RULES.values(), ids=["en", "ru"])
-    def test_beads_workflow_keeps_the_report_format(self, rules_dir):
-        """bootstrap installs the translated beads-workflow when one exists, so
+    def test_executor_keeps_the_report_format(self, rules_dir):
+        """bootstrap installs the translated executor.md when one exists, so
         every translation must keep the strings the hook matches."""
-        text = (rules_dir / "beads-workflow.md").read_text(encoding="utf-8")
+        text = (rules_dir / "executor.md").read_text(encoding="utf-8")
         for marker in REPORT_MARKERS:
-            assert marker in text, f"{rules_dir.name}/beads-workflow.md lost '{marker}'"
+            assert marker in text, f"{rules_dir.name}/executor.md lost '{marker}'"
+
+    @pytest.mark.parametrize("tracker", ["beads", "youtrack"])
+    @pytest.mark.parametrize("lang", ["en", "ru"])
+    def test_the_executor_part_is_not_in_the_workflow_rule(self, tracker, lang):
+        """The workflow rule loads into every session, the orchestrator's too;
+        the completion report and the executor's steps only in executor.md."""
+        entry = bootstrap.TRACKERS[tracker]
+        rule = bootstrap.tracker_template(entry, entry.rule, lang).read_text(encoding="utf-8")
+        assert "COMPLETE" not in rule and "Checklist:" not in rule
+        assert "`.claude/executor.md`" in rule
+        executor = bootstrap.tracker_template(entry, entry.executor, lang)
+        assert executor.parent.name == lang
+        assert "docs/worklog/" in executor.read_text(encoding="utf-8")
 
     @pytest.mark.parametrize("rules_dir", [RULES_EN, RULES_RU], ids=["en", "ru"])
     def test_every_rule_states_when_it_fires(self, rules_dir):
@@ -5757,6 +5770,15 @@ class TestTrackerRegistry:
         installed = (tmp_path / ".claude" / "rules" / "beads-workflow.md").read_bytes()
         assert installed == (TRACKER_RULES["ru"] / "beads-workflow.md").read_bytes()
 
+    def test_the_executor_goes_beside_the_rules_not_into_them(self, tmp_path):
+        """Out of .claude/rules/, Claude Code does not load it by itself."""
+        installer = _installer(tmp_path)
+        copy_rules_and_skills(False, "ru", installer, with_skills=False)
+        installed = (tmp_path / ".claude" / "executor.md").read_bytes()
+        assert installed == (TRACKER_RULES["ru"] / "executor.md").read_bytes()
+        assert not (tmp_path / ".claude" / "rules" / "executor.md").exists()
+        assert "executor.md" in installer.manifest["files"]
+
 
 # ============================================================================
 # Tracker choice: beads or YouTrack
@@ -5793,6 +5815,8 @@ class TestTrackerChoice:
         p = tmp_path / "p"
         rule = (p / ".claude" / "rules" / "youtrack-workflow.md").read_text(encoding="utf-8")
         assert "DEMO" in rule and "{YOUTRACK_PROJECT}" not in rule
+        executor = (p / ".claude" / "executor.md").read_text(encoding="utf-8")
+        assert "TASK {ID} COMPLETE" in executor and "DEMO-123" in executor
         assert not (p / ".claude" / "rules" / "beads-workflow.md").exists()
         claude_md = (p / "CLAUDE.md").read_text(encoding="utf-8")
         assert "DEMO" in claude_md and "{YOUTRACK_PROJECT}" not in claude_md
@@ -5921,6 +5945,8 @@ class TestTrackerChoice:
         assert (p / ".claude" / "rules" / "beads-workflow.md").exists()
         assert list((p / ".claude" / ".upgrades").rglob("youtrack-workflow.md"))
         assert _protocol_json(p)["tracker"] == "beads"
+        # Same name for both trackers: the switch replaces it, never removes it.
+        assert "BEAD {BEAD_ID} COMPLETE" in (p / ".claude" / "executor.md").read_text(encoding="utf-8")
 
     def test_a_dry_run_switch_writes_nothing(self, tmp_path, monkeypatch):
         _stub_external(monkeypatch)
