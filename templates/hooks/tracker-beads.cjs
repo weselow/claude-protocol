@@ -85,8 +85,23 @@ const WORKTREE_ADD = /(?:^|[\s"'])worktree["']?\s+["']?add(?=["'\s]|$)/;
 // An alias that stands for worktree: git -c alias.w=worktree w add, or one
 // set for later: git config alias.w worktree.
 const WORKTREE_ALIAS = /alias\.[^=\s]+[=\s]+["']?worktree(?![\w-])/;
-// Quoted text with a space in it: a commit message, a search pattern.
-const QUOTED_TEXT = /"[^"]*\s[^"]*"|'[^']*\s[^']*'/g;
+// Quoted text, read left to right, so the apostrophe in "O'Brien" opens nothing.
+const QUOTED = /"([^"]*)"|'([^']*)'/g;
+// Double-quoted text the shell runs commands from: $(...) or backticks.
+const RUNS_COMMAND = /\$\(|`/;
+// The body of `cat <<EOF` — the way a commit message goes into "$(...)".
+const CAT_HEREDOC =
+  /\bcat\s+<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g;
+
+/**
+ * Double-quoted text holding $(...) or backticks: the commands the shell
+ * runs from it, with `cat <<EOF` bodies left out; null for other quoted text.
+ */
+function substitutedCommands(dq) {
+  return dq !== undefined && RUNS_COMMAND.test(dq)
+    ? ` ${dq.replace(CAT_HEREDOC, ' ')} `
+    : null;
+}
 
 /**
  * Whether git runs in this command: as its first word, after GIT_DIR=x,
@@ -94,8 +109,8 @@ const QUOTED_TEXT = /"[^"]*\s[^"]*"|'[^']*\s[^']*'/g;
  * `echo "git worktree add"` — unless the quotes hold just a path to git.
  */
 function mentionsGit(segment) {
-  const unquoted = segment.replace(/"([^"]*)"|'([^']*)'/g,
-    (m, dq, sq) => (GIT_PROGRAM.test(dq ?? sq) ? ' git ' : ' '));
+  const unquoted = segment.replace(QUOTED, (m, dq, sq) =>
+    substitutedCommands(dq) ?? (GIT_PROGRAM.test(dq ?? sq) ? ' git ' : ' '));
   return unquoted.split(/[\s()`$]+/).some(word => GIT_PROGRAM.test(word));
 }
 
@@ -105,12 +120,16 @@ function mentionsGit(segment) {
  * come in too many forms, and a missed form let the command through. Any
  * command running git with the words `worktree add` in a row is refused.
  * Quoted text with a space in it is left out: `git commit -m "... worktree
- * add ..."`, `git grep "worktree add"` pass. `git -C worktree add file` is
+ * add ..."`, `git grep "worktree add"` pass. Not so for double quotes with
+ * $(...) or backticks, which the shell runs: `echo "$(git worktree add x)"`
+ * is refused, a `cat <<EOF` commit message inside them passes. `git -C worktree add file` is
  * refused, which costs one turn. `git worktree remove`/`prune`/`list` and
  * names with "add" in them pass.
  */
 function addsWorktree(segment) {
-  return WORKTREE_ADD.test(segment.replace(QUOTED_TEXT, ' x '))
+  const unquoted = segment.replace(QUOTED, (m, dq) =>
+    substitutedCommands(dq) ?? (/\s/.test(m) ? ' x ' : m));
+  return WORKTREE_ADD.test(unquoted)
     || WORKTREE_ALIAS.test(segment);
 }
 

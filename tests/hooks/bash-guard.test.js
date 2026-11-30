@@ -134,6 +134,12 @@ describe('bash-guard hook', () => {
       'git config --global alias.w worktree',
       'git config --global alias.wt "worktree add"',
       'cd .. && git.exe -C x worktree add ../y',
+      // Quotes are read left to right: the apostrophe inside "O'Brien" opens nothing.
+      'git -c user.name="O\'Brien" worktree add ../x \'y\'',
+      // The shell runs $(...) and backticks inside double quotes.
+      'echo "$(git worktree add ../x)"',
+      'x="$(git worktree add ../x)"',
+      'echo "`git worktree add ../x`"',
     ])('denies git worktree add written as: %s', (command) => {
       const result = runHook(makeInput(command));
       expect(result.stdout).toContain('deny');
@@ -165,6 +171,8 @@ describe('bash-guard hook', () => {
       'git stash push -m "worktree add wip"',
       'git grep -n "worktree add"',
       'git commit -m "$(cat <<\'EOF\'\nfix: refuse git worktree add\nEOF\n)"',
+      'git commit -m "$(cat <<EOF\nfix: refuse git worktree add\nEOF\n)"',
+      'git commit -m "O\'Brien: worktree add note"',
     ])('allows %s', (command) => {
       const result = runHook(makeInput(command));
       expect(result.stdout).toBe('');
