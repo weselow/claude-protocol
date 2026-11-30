@@ -1,33 +1,34 @@
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte}"
+  - "**/*.{py,rb,php,pl}"
+  - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
+  - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
+  - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
+---
 # Resilience Standard
 
-## Triggers: when to think about fault tolerance
+## Trigger: when to ask "what if it breaks?"
 
-When writing code, **stop and think "what if it breaks?"** if you:
+When the code you write:
 
-- Call an external API/service → what if timeout, 5xx, unavailable? Retry with backoff, circuit breaker, fallback
-- Write to DB → what if constraint violation, deadlock, connection lost? Transactions, retry, graceful error
-- Process a payment or multi-step operation → what if failure between steps? Idempotency, saga, compensation
-- Work with files/S3 → what if partial write, disk full, permission denied? Atomic write (temp + rename), cleanup
-- Start a background task/job → what if crash mid-job? Retry policy, checkpoint, dead letter queue
-- Distributed operation → what if some nodes unavailable? Timeout, partial failure handling, eventual consistency
-- Accept user input → what if invalid data, injection, overflow? Validate at boundary
+- calls an external service — timeout, 5xx, unavailable
+- writes to a database — constraint violation, deadlock, lost connection
+- runs a multi-step operation or moves money — failure between steps
+- writes files — partial write, disk full, no permission
+- runs a background job — crash halfway
+- accepts user input — invalid data, injection, overflow
 
-## What to do when a trigger fires
+## What to do
 
-1. **Identify failure mode** — what exactly can go wrong?
-2. **Identify impact** — what happens to the user/system?
-3. **Choose strategy:**
-   - Retry (transient errors) — with exponential backoff and max attempts
-   - Fallback (degraded mode) — return cached data, show placeholder
-   - Circuit breaker (cascading failures) — stop calling the failed service
-   - Compensation (partial failure) — roll back completed steps
-   - Fail fast (unrecoverable) — return a clear error, don't hang
-4. **Log it** — every failure path must be logged (see logging-standard)
+Name what can fail and what the user sees then. Pick a strategy and log the
+failure path (logging-standard):
 
-## When NOT needed
+- **Retry** transient errors — with backoff and a cap
+- **Fallback** — cached data or a placeholder
+- **Idempotency or compensation** — a repeated step is harmless, or completed steps roll back
+- **Atomic write** — temp file, then rename
+- **Validate at the boundary, fail fast** — a clear error, never a hang
 
-- Configuration files, DTOs, models without logic
-- UI components without server interaction
-- Unit tests
-- One-off scripts and migrations
-- Internal pure functions without I/O
+Not needed for config, DTOs, pure functions without I/O, unit tests, one-off scripts.
