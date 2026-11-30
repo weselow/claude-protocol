@@ -41,6 +41,21 @@ function makeInput(command) {
   };
 }
 
+const YOUTRACK_PROJECT = fs.mkdtempSync(path.join(os.tmpdir(), 'bash-guard-youtrack-'));
+fs.mkdirSync(path.join(YOUTRACK_PROJECT, '.claude'), { recursive: true });
+fs.writeFileSync(path.join(YOUTRACK_PROJECT, '.claude', 'protocol.json'),
+  JSON.stringify({ tracker: 'youtrack', youtrack: { url: 'https://yt.example', project: 'DEMO' } }));
+
+describe('bash-guard with YouTrack', () => {
+  // The worktree ban guards .beads/; the YouTrack rule creates worktrees with
+  // plain git, and bd has nothing to check there.
+  it('lets git worktree add and bd commands through', () => {
+    const env = { CLAUDE_PROJECT_DIR: YOUTRACK_PROJECT };
+    expect(runHook(makeInput('git worktree add .worktrees/DEMO-1 -b DEMO-1'), env).stdout).toBe('');
+    expect(runHook(makeInput('bd create "no description"'), env).stdout).toBe('');
+  });
+});
+
 describe('bash-guard hook', () => {
   describe('git safety', () => {
     // Claude Code's own instructions already say not to skip hooks, and the

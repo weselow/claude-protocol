@@ -1470,7 +1470,7 @@ class YoutrackTracker:
     name = "youtrack"
     rule = "youtrack-workflow.md"
     claude_md_section = "CLAUDE-section.md"
-    hook = None    # the hook adapter comes with its own task
+    hook = "tracker-youtrack.cjs"
     data_dir = None
     installs = "the YouTrack settings"
 

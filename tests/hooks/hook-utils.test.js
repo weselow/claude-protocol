@@ -74,6 +74,13 @@ describe('parseBeadId', () => {
   });
 });
 
+describe('parseBeadId with TASK_ID', () => {
+  // The YouTrack CLAUDE.md section dispatches with TASK_ID: instead.
+  it('takes TASK_ID: as well', () => {
+    expect(parseBeadId('TASK_ID: DEMO-12\n\nsummary')).toBe('DEMO-12');
+  });
+});
+
 describe('parseEpicId', () => {
   it('extracts epic ID from text', () => {
     expect(parseEpicId('EPIC_ID: tcp-7uv')).toBe('tcp-7uv');
@@ -736,6 +743,25 @@ describe('selectTracker', () => {
   it('picks beads where the project tracks work in beads', () => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-beads-'));
     fs.mkdirSync(path.join(project, '.beads'));
+
+    expect(withEnv(project, () => selectTracker()).name).toBe('beads');
+  });
+
+  it('picks the tracker .claude/protocol.json names, before any detection', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-chosen-'));
+    fs.mkdirSync(path.join(project, '.beads'));
+    fs.mkdirSync(path.join(project, '.claude'));
+    fs.writeFileSync(path.join(project, '.claude', 'protocol.json'),
+      '\uFEFF' + JSON.stringify({ tracker: 'youtrack', youtrack: { url: 'https://x', project: 'P' } }));
+
+    expect(withEnv(project, () => selectTracker()).name).toBe('youtrack');
+  });
+
+  it('detects as before when .claude/protocol.json names no tracker of ours', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-unknown-'));
+    fs.mkdirSync(path.join(project, '.beads'));
+    fs.mkdirSync(path.join(project, '.claude'));
+    fs.writeFileSync(path.join(project, '.claude', 'protocol.json'), '{"tracker": "other"}');
 
     expect(withEnv(project, () => selectTracker()).name).toBe('beads');
   });

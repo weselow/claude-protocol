@@ -56,6 +56,33 @@ const OURS = {
   },
 };
 
+describe('session-start with YouTrack', () => {
+  function youtrackProject(url) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'session-start-yt-'));
+    fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude', 'protocol.json'),
+      JSON.stringify({ tracker: 'youtrack', youtrack: { url, project: 'DEMO' } }));
+    return dir;
+  }
+
+  it('says in one line that the token is missing, and never runs bd', () => {
+    const result = runHook(youtrackProject('https://yt.example'), { YOUTRACK_TOKEN: '' });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('YOUTRACK_TOKEN');
+    expect(result.stdout).not.toMatch(/\bbd\b/);
+  });
+
+  it('does not keep the session waiting when YouTrack is unreachable', () => {
+    // A port nothing listens on: refused at once, reported as missing lists.
+    const started = Date.now();
+    const result = runHook(youtrackProject('http://127.0.0.1:9'), { YOUTRACK_TOKEN: 'x' });
+
+    expect(Date.now() - started).toBeLessThan(15000);
+    expect(result.stdout).toMatch(/YouTrack did not answer/);
+  });
+});
+
 describe('session-start on a project installed twice', () => {
   const asPlugin = { CLAUDE_PLUGIN_ROOT: path.join(os.tmpdir(), 'pretend-plugin') };
 
