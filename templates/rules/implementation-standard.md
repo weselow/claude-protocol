@@ -5,6 +5,7 @@ paths:
   - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
   - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
   - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
 ---
 # IMPLEMENTATION STANDARD
 
@@ -39,6 +40,7 @@ handing in, go over your own diff:
 - Is input checked where it enters (injection, XSS)?
 - Are the metrics above met, with no duplication worth extracting?
 - Are logging and tests in place where their rules call for them?
+- Does the code follow the project's conventions?
 
 More than 3 files or 50 lines changed — make one more pass just to simplify.
 
