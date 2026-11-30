@@ -43,7 +43,7 @@ Claude Code loses context. Plans disappear after compaction. Tasks are forgotten
 Claude Protocol fixes this with four things:
 
 - **Beads** — persistent task tracking. One task = one worktree = one PR. Survives restarts and compaction.
-- **Hooks** — enforcement, not instructions. Edits on main are blocked. Completion without checklist is blocked. `git --no-verify` is blocked.
+- **Hooks** — enforcement, not instructions. Edits on main are blocked. Completion without checklist is blocked. Raw `git worktree add` is blocked, for agents too.
 - **Session start** — a hook lists the beads in progress, ready, blocked and stale, so state survives context loss.
 - **Memory** — lessons live in `.memory/` in the project and in one shared memory for every project and machine. Agents are told where both are.
 
@@ -59,6 +59,7 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+- **Hooks: the task tracker behind an adapter, and three checks less noisy** — everything beads-specific in the hooks moved into `templates/hooks/tracker-beads.cjs`; the hooks only know its interface, so a second tracker can plug in later as `tracker-<name>.cjs`. Behaviour with beads stays the same, except: bash-guard no longer blocks `git commit --no-verify` (Claude Code's own instructions already cover it, and the ban never reached agents); bash-guard's checks now apply to agents too, so raw `git worktree add` is refused for them as well — they are the ones creating worktrees; session-start no longer warns about uncommitted changes in the main checkout (it fired on untracked files too and said nothing an agent could act on). validate-completion accepts `TASK <id> COMPLETE` next to `BEAD <id> COMPLETE`.
 - **Closing a session offers to move this session's lessons to shared memory; upgrade names `memory-sort`** — the "Memory: where to write" block in `~/.claude/CLAUDE.md` now says: when the user says to close the session and it put entries into project memory that will help in another project, offer to move them to shared memory — only entries from this session; the older memory is the `memory-sort` skill's job. The block updates on the next upgrade. When upgrade imports new facts from bd memory, it ends with one line naming the skill: `/claude-protocol:memory-sort` with the plugin, `/memory-sort` otherwise; nothing new imported — no line.
 - **`memory-sort` skill: what in project memory belongs in shared memory** — `/memory-sort` (`/claude-protocol:memory-sort` with the plugin), or just "sort the memory". It reads the project's `.memory/` (the main checkout's, also from a worktree), applies the route test of the "Memory: where to write" block and proposes a numbered "move to shared" list with a reason per file; facts imported from bd are marked. Files holding passwords, tokens or keys are listed apart and never moved. Only what the user confirms moves — file, index line and all — and a fact the shared memory already has is merged or dropped instead of copied. Then the shared memory is committed and pushed. Hundreds of files go in batches of about 30. No shared memory set up — it says so and prints the `--shared-memory` flag.
 - **Memory hooks: shared memory pulled at session start, agents told where memory is** — session-start runs `git pull --ff-only` on the shared memory when it is a clone with an upstream, beside the other checks and for at most 5 seconds, never stopping to ask for a password; no network or local commits in the way — one warning line, the session goes on. A new `memory-pointer` hook (SubagentStart) gives each agent one line naming `<project>/.memory/MEMORY.md` and the shared `MEMORY.md`, whichever exist and are not empty — the main checkout's `.memory` also from inside a worktree; nothing when there is no memory. A pointer, not the indexes: what a task needs goes in the bead.
@@ -368,8 +369,6 @@ First, each only when there is something to say:
 
 - **ACTION REQUIRED** — a branch that was merged while its worktree and bead
   are still open, with the command to close both
-- **WARNING** — uncommitted changes in the main checkout, because agents would
-  branch off them
 - **Open PRs** — yours, still awaiting review
 - **An outdated `bd`** — older than the version the rules rely on, with the
   command to update it
@@ -670,15 +669,16 @@ can follow it too.
 
 | Hook | Event | Enforcement |
 |------|-------|-------------|
-| bash-guard | PreToolUse (Bash) | Blocks `--no-verify` and raw `git worktree add`. Requires description on `bd create`. Validates epic close (all children done, PR merged). Every command in a chain is checked, not just the first. |
-| validate-completion | SubagentStop | Holds a completion report to the facts: checklist ticked, worktree committed, branch pushed. Blocks in every permission mode. |
-| session-start | SessionStart | Beads in progress, ready, blocked and stale; dirty main checkout, worktrees of merged branches, open PRs, a `bd` older than the rules need, a newer claude-protocol; pulls the shared memory. |
+| bash-guard | PreToolUse (Bash) | Blocks raw `git worktree add`. Requires description on `bd create`. Validates epic close (all children done, PR merged). Every command in a chain is checked, not just the first; agents are checked too. |
+| validate-completion | SubagentStop | Holds a completion report (`BEAD <id> COMPLETE` or `TASK <id> COMPLETE`) to the facts: checklist ticked, worktree committed, branch pushed. Blocks in every permission mode. |
+| session-start | SessionStart | Beads in progress, ready, blocked and stale; worktrees of merged branches, open PRs, a `bd` older than the rules need, a newer claude-protocol; pulls the shared memory. |
 | memory-pointer | SubagentStart | One line for each agent: where the project memory (`.memory/MEMORY.md` of the main checkout) and the shared memory are. Silent when there is none. |
 | update-check | — | Not a hook: the helper `session-start` spawns so the version check gets a time limit of its own. Answer cached for a day; silent on any failure. |
-| hook-utils | — | Shared utilities: project-dir resolution, command splitting, deny/ask/block, execCommand. |
+| hook-utils | — | Shared utilities: project-dir resolution, command splitting, deny/ask/block, execCommand, `selectTracker()`. |
+| tracker-beads | — | Not a hook: the beads adapter. The task lists, the bash checks, worktree naming and the `bd` version warning live here; the hooks above know only its interface. |
 
 **In a project without `.beads/`, the enforcement hooks stand down.** They act
-on a bead lifecycle that is not there, and refusing `--no-verify` in a
+on a bead lifecycle that is not there, and refusing `git worktree add` in a
 repository that never asked for any of this is not their call. It matters for a
 plugin installed at user scope, which is loaded for every project you open.
 
