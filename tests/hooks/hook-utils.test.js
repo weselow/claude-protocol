@@ -1492,6 +1492,16 @@ describe('interpreterHeredocWithBackslash', () => {
     expect(hit("git commit -F - <<'EOF'\nfix: a\\b\nEOF")).toBe(false);
   });
 
+  it('flags a heredoc piped into an interpreter', () => {
+    expect(hit("cat <<'EOF' | python -\nprint('a\\nb')\nEOF")).toBe(true);
+  });
+
+  it('leaves a heredoc alone when the interpreter is another command of the chain', () => {
+    expect(hit("node --version && cat > a.txt <<'EOF'\na\\nb\nEOF")).toBe(false);
+    expect(hit("echo python; cat > a.txt <<EOF\na\\nb\nEOF")).toBe(false);
+    expect(hit("cat > a.txt <<EOF && python a.txt\na\\nb\nEOF")).toBe(false);
+  });
+
   it('leaves an interpreter heredoc without backslashes alone', () => {
     expect(hit("python - <<'EOF'\nprint('hi')\nEOF")).toBe(false);
   });

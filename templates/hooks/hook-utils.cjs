@@ -873,6 +873,14 @@ const HEREDOC = /(^|[^<])<<-?[ \t]*(['"]?)([A-Za-z_][\w-]*)\2/;
 // without a directory or .exe in front.
 const INTERPRETER = /(^|[\s;&|(])(?:\S*[\\/])?(python[\d.]*|py|node|perl)(\.exe)?(?=\s|<|$)/;
 
+// The pipeline the heredoc at `at` belongs to: `cat <<EOF | python` keeps its
+// pipe, but `node --version && cat > a.txt <<EOF` gives only the `cat` part.
+function heredocPipeline(line, at) {
+  const start = Math.max(...[...line.slice(0, at).matchAll(/&&|\|\||;/g)].map(s => s.index + s[0].length), 0);
+  const end = line.slice(at).search(/&&|\|\||;/);
+  return line.slice(start, end < 0 ? line.length : at + end);
+}
+
 /**
  * True when the command feeds a heredoc holding a backslash to an
  * interpreter. Git Bash on Windows has turned `\n` in such scripts into a real
@@ -887,7 +895,7 @@ function interpreterHeredocWithBackslash(command) {
     let end = i + 1;
     while (end < lines.length && lines[end].replace(/^\t+/, '').trimEnd() !== m[3]) end++;
     const body = lines.slice(i + 1, end).join('\n');
-    if (INTERPRETER.test(lines[i]) && body.includes('\\')) return true;
+    if (INTERPRETER.test(heredocPipeline(lines[i], m.index)) && body.includes('\\')) return true;
     i = end;
   }
   return false;
