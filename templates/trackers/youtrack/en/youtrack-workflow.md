@@ -103,7 +103,7 @@ reason.
 
 Comments are posted under the user's account, so the author line says nothing
 about who wrote them. Open every comment with the role: `[implementer]`,
-`[reviewer]`, `[orchestrator]`.
+`[reviewer]`, `[orchestrator]`, `[merge-supervisor]`.
 
 ## Task Start
 

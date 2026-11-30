@@ -29,15 +29,15 @@ the repository is a bead, `PROJ-42` is a YouTrack issue.
 | Step | beads | YouTrack |
 |---|---|---|
 | Read the task with its comments | `bd show <id>`, `bd comments <id>` | `get_issue` with the id; recent comments come with it, raise `recentCommentsCount` for a long thread |
-| Children of an epic | `bd children <id>` | `search_issues` with `subtask of: <id>` |
+| Children of an epic | `bd children <id>` | `search_issues` with `subtask of: <id>`; one answer holds about 20 issues, page on with `offset` |
 | Submitted for review looks like | comment `AWAITING REVIEW`, status `in_progress` | State `To Verify` (read back in the server's language, such as `Подлежит проверке`) |
-| Post the report | `bd comments add <id> -f <file>`, the file starting `REVIEW round <n> at <short SHA>: <verdict>` | `add_issue_comment`, the text starting `[reviewer] REVIEW round <n> at <short SHA>: <verdict>` |
+| Post the report | `bd comments add <id> -f <file>`, the file starting `REVIEW round <n> at <short SHA>: <verdict>` | `add_issue_comment`, the text starting with the reviewer's role label as the tracker rule spells it (`[reviewer]`; `[проверяющий]` in the Russian rule), then `REVIEW round <n> at <short SHA>: <verdict>` |
 | After the verdict | nothing: the status stays `in_progress` | `changes needed`: `update_issue` with `customFields: {"State": "In Progress"}`; `no blocking findings`: the state stays `To Verify` |
 | The user's step, never yours | close the bead, change its status | set `Done` |
 
 The file for `bd comments add` goes in a temporary directory outside the
 repository, so the tree stays as you found it. YouTrack comments are posted
-under the user's account; the `[reviewer]` prefix is what tells them apart.
+under the user's account; the role label at the start is what tells them apart.
 Write field values in English, as the table does: YouTrack takes them that
 way and answers in its own language.
 

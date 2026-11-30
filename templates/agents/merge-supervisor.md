@@ -199,8 +199,9 @@ Commit hooks run as usual; if one fails, fix the cause or report it.
 If the branch carries a task ID, leave a short comment on that task with what
 was merged, which files conflicted and how each was resolved — or which
 questions are still open: `bd comments add <ID> "MERGE: ..."` for a bead,
-`add_issue_comment` with `[merge-supervisor] MERGE: ...` for a YouTrack
-issue. Leave the task's status alone.
+`add_issue_comment` for a YouTrack issue, opening with the merge role as the
+tracker rule spells it (`[merge-supervisor]`; `[агент слияния]` in the Russian
+rule), then `MERGE: ...`. Leave the task's status alone.
 
 ## Limits
 
