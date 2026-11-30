@@ -62,9 +62,9 @@ const TICK_MS = 200;
 function freeTimeTimeout() {
   const controller = new AbortController();
   let spent = 0;
-  let last = Date.now();
+  let last = performance.now();
   const timer = setInterval(() => {
-    const now = Date.now();
+    const now = performance.now();
     spent += Math.min(now - last, 2 * TICK_MS);
     last = now;
     if (spent >= TIMEOUT_MS) {
