@@ -2439,7 +2439,7 @@ class TestClaudeMdSpans:
 
     def test_the_shipped_template_carries_the_markers(self):
         region = _template_region()
-        assert "## Your Identity" in region and "## Agents" in region
+        assert "## Your Identity" in region and "## Project memory" in region
         assert "## Project Overview" not in region, "the user's own section is inside ours"
         assert "## Current State" not in region, "the user's own section is inside ours"
 
@@ -5725,8 +5725,8 @@ class TestMarkedBlockHelpers:
 # The assembled CLAUDE.md as it shipped before the tracker section moved out
 # (LF endings). Change it on purpose, together with the wording.
 CLAUDE_MD_SHA256 = {
-    "en": "746574558414b46122e8ca14ef630e1f6bf704be0747d6becb1c9b29478fe751",
-    "ru": "d56832bedf329ef1280b4fa2eadc959a5cb4a51feb9cd6b193eb93e1e7cceae3",
+    "en": "ce7ea127a5759b540fa01a2b37bdc4a6b089ad73ce41bc42c11d88eafab1b6f2",
+    "ru": "c0bc38621d0baeca78ec8addc753f9c8fbc6110d0e65dbf5ec09dca79533626c",
 }
 
 

@@ -59,6 +59,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+- **Leaner orchestrator text, no entering worktrees** — the "Agents" section is gone from CLAUDE.md (Claude Code lists agents itself); the CLAUDE.md tracker section and the workflow rule no longer repeat each other (agent sizing lives in the workflow rule, the `bd prime` line and the long `git worktree add` note are gone). The tracker section gains a brief template for implementers (absolute worktree path, push without a PR, a report cap, 3–4 code agents at a time), review by `code-reviewer`, separate merge and close, and "stay out of worktrees: `git -C`, `git show`". init/upgrade add `claudeMdExcludes: ["**/.worktrees/**"]` to `.claude/settings.local.json`, so reading a file in a worktree no longer loads its rules again; it is not in `settings.json`, because a committed setting reaches the worktree and a session started there would load no rules. Shorter descriptions for the bead-review and memory-sort skills.
+
 - **Executor instructions out of the always-loaded rules** — task start, work, worklog and the completion report moved from `beads-workflow.md` / `youtrack-workflow.md` and `pre-code-workflow.md` into `.claude/executor.md`, installed outside `.claude/rules/`. The `memory-pointer` hook hands it to code-writing agents at start (not to code-reviewer, merge-supervisor, Explore, Plan); the orchestrator no longer carries ~3–4 thousand characters of it. It adds a few lessons: start from fresh `origin/main`, stay in your worktree, take down junctions before removing a worktree on Windows. The AGENTS.md block points other tools at it.
 
 ### v3.11.0 (2026-12-01)

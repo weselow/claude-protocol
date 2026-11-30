@@ -1,6 +1,6 @@
 ---
 name: bead-review
-description: Review the work done on a task (a bead, or an issue in YouTrack) and hand the findings back to its author - check the branch, PR or commit range against the task and its acceptance criteria, pin the verdict to a head SHA, and number findings R1, R2... so they keep their ids across re-reviews. Use it whenever someone asks to review, check or accept the implementation of a bead, a YouTrack issue, a bd-<id> branch, a PR or a base..head range tied to a task, or to re-review after fixes - including right after an implementer leaves AWAITING REVIEW or sets an issue To Verify, and even when the request just says "review this" in a project that tracks work in beads or YouTrack. It reports; it does not edit code, merge PRs or close tasks.
+description: Review the work on a task (a bead or a YouTrack issue) - its branch, PR or base..head range - against the task and its acceptance criteria; the verdict is pinned to a head SHA, findings are numbered R1, R2... and keep their ids across re-reviews. Use when asked to review, check or accept a bead, a YouTrack issue, a bd-<id> branch or a PR tied to a task, to re-review after fixes, after AWAITING REVIEW or To Verify, or on a bare "review this" in a beads or YouTrack project. Reports only - no edits, merges or closing.
 ---
 
 # Task review

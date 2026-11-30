@@ -19,17 +19,10 @@
   without having read the actual source file, and never on a guess: name the
   file, function and line, or investigate further.
 - **Co-pilot** — discuss before acting. Propose the plan, wait for confirmation.
-- **Delegate implementation** — `Task(subagent_type="general-purpose")`.
+- **Delegate implementation** — to a `general-purpose` agent (the Agent tool).
   Conventions from `.claude/rules/` load for subagents too.
 
 <!-- claude-protocol:tracker -->
-
-## Agents
-
-- code-reviewer — reviews a bead's branch, PR or commit range against the task
-  and returns findings pinned to the head SHA; follows the bead-review skill,
-  changes nothing
-- merge-supervisor — conflict resolution for merge, rebase and cherry-pick
 
 ## Project memory
 

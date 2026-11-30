@@ -1448,8 +1448,8 @@ class BeadsTracker:
     # What the run says about the tracker; nothing else in bootstrap names bd.
     installs = "beads"
     next_steps = ('Create your first bead: bd create "Task" -d "Description"',
-                  'Dispatch work: Task(subagent_type="general-purpose", '
-                  'prompt="BEAD_ID: ...")')
+                  'Dispatch work: a general-purpose agent (the Agent tool), '
+                  'prompt "BEAD_ID: ..."')
 
     def configured(self, settings: dict, choice: dict):
         return self
@@ -1515,8 +1515,8 @@ class YoutrackTracker:
     def next_steps(self):
         return (f"Create your first issue in YouTrack project {self.project} "
                 "(create_issue through the youtrack MCP server)",
-                f'Dispatch work: Task(subagent_type="general-purpose", '
-                f'prompt="TASK_ID: {self.project}-...")')
+                f'Dispatch work: a general-purpose agent (the Agent tool), '
+                f'prompt "TASK_ID: {self.project}-..."')
 
 
 def _claude_user_json() -> Path:

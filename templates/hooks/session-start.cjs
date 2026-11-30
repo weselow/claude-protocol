@@ -433,7 +433,7 @@ function reportMergedWorktree(worktree, taskLines, output) {
  * Whatever the merge check above concluded, a removal command is printed only
  * for a worktree read as clean — and without --force, so git's own check
  * stays as a second net. A locked worktree refuses removal, and `&&` would
- * then skip the prune. `bd worktree remove` is broken on Windows (u51); the
+ * then skip the prune. `bd worktree remove` does not work on Windows; the
  * rules allow git's own commands instead.
  */
 function cleanupLines(worktree) {

@@ -66,8 +66,9 @@ Never leave it silent: either the change is in a commit, or there is an issue.
 **Stop signal:** about to file a third incidental issue during one task — stop.
 Two of the three were probably meant to be done on the spot.
 
-**Not an issue:** a quick fix the user approved (<10 lines, feature branch), and
-research or discussion with no code changes planned.
+**Not an issue:** a quick fix the user approved (<10 lines, on a branch off
+main — `git checkout -b quick-fix-...`, never on main), and research or
+discussion with no code changes planned.
 
 ### After planning — size check, then create issues
 
@@ -82,7 +83,9 @@ Plan finalized and confirmed, BEFORE implementation:
 - >50 lines estimated → consider splitting
 - Otherwise → one issue
 
-Rule of thumb: 1 issue = 1 PR = 1 reviewable diff. Then `search_issues` with
+Rule of thumb: 1 issue = 1 PR = 1 reviewable diff = 1 agent. A task with a new
+page, shared code, a merge flow and a mobile layout is an epic of 3–4 issues,
+never one agent for all of it. Then `search_issues` with
 `project: {YOUTRACK_PROJECT} #Unresolved` to confirm the plan now lives in
 YouTrack and not just in context. The children ready to dispatch:
 `project: {YOUTRACK_PROJECT} #Unresolved has: -{depends on}` — an issue whose

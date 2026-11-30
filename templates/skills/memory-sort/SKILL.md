@@ -1,6 +1,6 @@
 ---
 name: memory-sort
-description: Sort a project's memory (.memory/) and move what belongs to every project into the shared memory - read the project's MEMORY.md and fact files, propose a "move to shared" list with a reason per item, list files holding secrets apart and never move them, move only what the user confirms, merge or skip facts the shared memory already has, then commit and push the shared memory. Use it when the user says "разбери память", "что перенести в общую память", "sort the memory", "triage project memory", asks which memories are general enough to share, or wants project memory cleaned up into shared memory.
+description: Sort project memory (.memory/) and move what fits every project into the shared memory - propose a list with a reason per item, keep files with secrets apart, move only what the user confirms, merge or skip duplicates, then commit and push the shared memory. Use for "разбери память", "что перенести в общую память", "sort the memory", "triage project memory", or which memories are general enough to share.
 ---
 
 # Memory sort
