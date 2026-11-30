@@ -1473,3 +1473,46 @@ describe('expandHome', () => {
     expect(expandHome(42)).toBe(42);
   });
 });
+
+describe('interpreterHeredocWithBackslash', () => {
+  const { interpreterHeredocWithBackslash: hit } = require('../../templates/hooks/hook-utils.cjs');
+
+  it('flags python fed a heredoc holding a backslash', () => {
+    expect(hit("python - <<'EOF'\nprint('a\\nb')\nEOF")).toBe(true);
+  });
+
+  it('flags node, perl, python3 and a path to the program', () => {
+    expect(hit('node <<EOF\nconsole.log("\\1")\nEOF')).toBe(true);
+    expect(hit('perl <<-"END"\n\ts/a/\\n/\n\tEND')).toBe(true);
+    expect(hit('cd x && /usr/bin/python3.12 - << EOF\nr"\\d"\nEOF')).toBe(true);
+  });
+
+  it('leaves a heredoc without an interpreter alone', () => {
+    expect(hit("cat > notes.txt <<'EOF'\na\\nb\nEOF")).toBe(false);
+    expect(hit("git commit -F - <<'EOF'\nfix: a\\b\nEOF")).toBe(false);
+  });
+
+  it('flags a heredoc piped into an interpreter', () => {
+    expect(hit("cat <<'EOF' | python -\nprint('a\\nb')\nEOF")).toBe(true);
+  });
+
+  it('leaves a heredoc alone when the interpreter is another command of the chain', () => {
+    expect(hit("node --version && cat > a.txt <<'EOF'\na\\nb\nEOF")).toBe(false);
+    expect(hit("echo python; cat > a.txt <<EOF\na\\nb\nEOF")).toBe(false);
+    expect(hit("cat > a.txt <<EOF && python a.txt\na\\nb\nEOF")).toBe(false);
+  });
+
+  it('leaves an interpreter heredoc without backslashes alone', () => {
+    expect(hit("python - <<'EOF'\nprint('hi')\nEOF")).toBe(false);
+  });
+
+  it('looks only inside the heredoc body', () => {
+    expect(hit("python - <<'EOF'\nprint(1)\nEOF\necho 'a\\b'")).toBe(false);
+  });
+
+  it('ignores a here-string and a plain command', () => {
+    expect(hit("python <<< 'print(\"\\n\")'")).toBe(false);
+    expect(hit('python fix.py C:\\x')).toBe(false);
+    expect(hit('')).toBe(false);
+  });
+});
