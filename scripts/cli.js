@@ -29,6 +29,12 @@ Options:
   --force          Take our version of every file, no questions asked
   --keep-mine      Keep your version of every file you edited, no questions
   --dry-run        Print what would change and write nothing
+  --tracker <beads|youtrack>
+                   Task tracker, answered without the question (default:
+                   the one the project uses, else asked, else beads).
+  --youtrack-url <url>, --youtrack-project <id>
+                   With --tracker youtrack. The token is never a flag:
+                   set YOUTRACK_TOKEN in your environment.
   --install-beads  Install the beads CLI (bd) without asking. By default you
                    are asked first, and a run nobody can answer installs
                    nothing and prints the command instead.
@@ -42,7 +48,9 @@ Options:
                    block is taken out; the rest of the file stays.
                    Remembered: later upgrades keep it out.
   --agents-md      Put the AGENTS.md block back after --no-agents-md
-  --all <parent>   Batch upgrade: iterate subdirs of <parent> with .beads/ (upgrade only)
+  --all <parent>   Batch upgrade: iterate subdirs of <parent> with .beads/ or
+                   .claude/protocol.json (upgrade only). Each keeps its own
+                   tracker; the tracker flags are refused with it.
 
 Examples:
   claude-protocol init
@@ -53,6 +61,7 @@ Examples:
   claude-protocol upgrade --dry-run
   claude-protocol upgrade --all /path/to/parent-dir
   claude-protocol init --shared-memory new
+  claude-protocol init --tracker youtrack --youtrack-url https://example.youtrack.cloud --youtrack-project DEMO
 `);
 }
 

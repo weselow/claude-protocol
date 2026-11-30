@@ -1,6 +1,6 @@
 ---
 description: Install the project half of Claude Protocol (beads, rules, CLAUDE.md) and hand the hooks, agents and skills over to this plugin
-argument-hint: "[--lang ru] [--no-rules] [--install-beads] [--shared-memory new|local|never|existing <url>]"
+argument-hint: "[--lang ru] [--no-rules] [--tracker beads|youtrack --youtrack-url <url> --youtrack-project <id>] [--install-beads] [--shared-memory new|local|never|existing <url>]"
 ---
 
 Install Claude Protocol into the current project.
@@ -27,6 +27,12 @@ Two things to pass on to the user when it finishes:
   the hook entries unwired, because hooks merge from every source and each one
   would otherwise fire twice. Copies of everything removed are under
   `.claude/.upgrades/`.
+- The task tracker cannot be asked from inside Claude Code: without
+  `--tracker` a new project gets beads, an installed one keeps its own. If the
+  user wants YouTrack, re-run with `--tracker youtrack --youtrack-url <url>
+  --youtrack-project <id>`; then pass on what the output says about
+  `YOUTRACK_TOKEN` and the youtrack MCP server. Never put the token in a file
+  of the project.
 - If `bd` was missing, the bootstrap prints the command to install it and stops
   without installing anything. Re-run with `--install-beads` to allow it, or
   install `bd` first.
