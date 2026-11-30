@@ -60,6 +60,7 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 ### Unreleased
 
 - **Rules for the shell and file edits; bash-guard warns about heredoc scripts** — two new rules: `shell-and-files.md` (scripts with backslashes go to a file, line endings, `&&` chains, short output, secrets, long runs) and `shell-windows.md` (Git Bash and PowerShell on Windows only; elsewhere its first line says to skip it). On Windows bash-guard warns, without refusing, when a heredoc holding backslashes is fed to python, node or perl — in any project, with or without a tracker.
+- **Code rules load only when code is touched, and lost what did not belong** — `tdd-workflow`, `logging-standard`, `resilience-standard` and `implementation-standard` carry a `paths:` list of source-file masks, so Claude Code loads them when a code file is read or written, not in every session. logging-standard no longer names Sentry, Seq or particular libraries; resilience-standard is cut to triggers and five strategies; implementation-standard no longer tells an implementer to start a reviewer (review is assigned by whoever leads) and gives a short self-check instead; debugging-standard drops repeats and says what to do with a red check your change did not touch; the Russian communication-style keeps six examples instead of twenty; pre-code-workflow takes entry points from the task when working from one, and tells the planner to read the code rules, which a plan comes before.
 
 ### v3.11.0 (2026-12-01)
 

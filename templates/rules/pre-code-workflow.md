@@ -14,13 +14,15 @@ reuse-or-write, plan. Passing them costs less than redoing the work.
   mechanical edit, a repeat of something already investigated.
 - **No order** — a one or two line edit with an obvious location. Just do it.
 
-Steps 1–3 happen in plan mode. Leave it once, after step 3.
+Steps 1–3 happen in plan mode. Leave it once, after step 3. An implementer
+working from a task takes the understanding and the plan from the task and
+skips these steps.
 
 ## Step 1 — understanding
 
-- Do not read code until you have 2–3 entry points: a file, a database table, a
-  handler route, a component. Not in the request — ask in one sentence. Do not
-  pick them yourself.
+- Start from 2–3 entry points: a file, a database table, a handler route, a
+  component. The request names none — ask in one sentence instead of
+  searching the project.
 - Read only what was named, plus one level deeper. Need another file — ask.
 - Result is a table: what exists now / what the problem is / what changes / what
   it becomes, across three levels: interface, database, external links. A level
@@ -45,6 +47,9 @@ Steps 1–3 happen in plan mode. Leave it once, after step 3.
 - Ask for the leash length: 1 — do it all; 2 — stop after each item; 3 — save
   the plan only, do nothing.
 - Reworking the plan — show what changed against the previous version.
+- No code file opened yet — read `tdd-workflow.md`,
+  `implementation-standard.md`, `logging-standard.md` and
+  `resilience-standard.md` in `.claude/rules/` before writing the plan.
 
 Plan accepted — continue with your tracker's workflow rule in `.claude/rules/`:
 size check, create tasks, dispatch. Not repeated here.
