@@ -5861,8 +5861,53 @@ class TestTrackerChoice:
         after = {f: f.read_bytes() for f in p.rglob("*") if f.is_file()}
         assert after == before
 
-    def test_an_old_install_with_a_beads_db_is_not_asked(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("lang, question", [
+        ("en", "The project already has the task tracker beads. "
+               "Keep it or replace it with another?"),
+        ("ru", "В проекте найден трекер beads. Оставляем его или заменим на другой?"),
+    ])
+    def test_a_found_tracker_is_asked_about_and_enter_keeps_it(
+            self, tmp_path, monkeypatch, capsys, lang, question):
         (tmp_path / ".beads").mkdir()
+        asked = []
+        monkeypatch.setattr("builtins.input", lambda *_: asked.append(1) or "")
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
+        _stub_heavy_steps(monkeypatch)
+        code = bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang=lang, force=False, upgrade=False, dry_run=False)
+        assert code == 0
+        assert len(asked) == 1
+        assert question in capsys.readouterr().out
+        assert _protocol_json(tmp_path) == {"tracker": "beads"}
+
+    def test_a_found_tracker_can_be_replaced(self, tmp_path, monkeypatch):
+        (tmp_path / "p" / ".beads").mkdir(parents=True)
+        answers = iter(["2", "2", "https://yt.example", "DEMO"])
+        monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
+        assert _run_yt(tmp_path, monkeypatch, tracker=None) == 0
+        assert _protocol_json(tmp_path / "p") == {"tracker": "youtrack", "youtrack": {
+            "url": "https://yt.example", "project": "DEMO"}}
+        assert (tmp_path / "p" / ".beads").is_dir()
+
+    def test_a_found_tracker_is_kept_and_recorded_when_nobody_can_answer(
+            self, tmp_path, monkeypatch):
+        (tmp_path / ".beads").mkdir()
+        monkeypatch.setattr("builtins.input", _explode)
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: False)
+        _stub_heavy_steps(monkeypatch)
+        code = bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False)
+        assert code == 0
+        assert _protocol_json(tmp_path) == {"tracker": "beads"}
+
+    def test_a_recorded_tracker_is_not_asked_about(self, tmp_path, monkeypatch):
+        (tmp_path / ".beads").mkdir()
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "protocol.json").write_text(
+            '{"tracker": "beads"}', encoding="utf-8")
         monkeypatch.setattr("builtins.input", _explode)
         monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
         _stub_heavy_steps(monkeypatch)

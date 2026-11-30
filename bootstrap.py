@@ -2933,11 +2933,36 @@ def _ask_tracker() -> dict | None:
         return None
 
 
-def _choose_tracker(project_dir: Path, flag: dict | None, ask: bool):
+_FOUND_TRACKER_QUESTION = {
+    "en": ("The project already has the task tracker {name}. "
+           "Keep it or replace it with another?",
+           "  1. keep it", "  2. replace it", "  Choose 1-2 (Enter: keep): "),
+    "ru": ("В проекте найден трекер {name}. Оставляем его или заменим на другой?",
+           "  1. оставить", "  2. заменить", "  Выберите 1-2 (Enter: оставить): "),
+}
+
+
+def _replace_found_tracker(name: str, lang: str) -> bool:
+    """A tracker found in the project but not recorded: keep it or replace it.
+    Enter, or no answer at all, keeps it."""
+    question, keep, replace, prompt = _FOUND_TRACKER_QUESTION.get(
+        lang, _FOUND_TRACKER_QUESTION["en"])
+    print(f"\n{question.format(name=name)}")
+    print(keep)
+    print(replace)
+    try:
+        return input(prompt).strip() == "2"
+    except (EOFError, OSError):
+        return False
+
+
+def _choose_tracker(project_dir: Path, flag: dict | None, ask: bool,
+                    lang: str = "en"):
     """(tracker, the one recorded before) or None, said why.
 
-    The flag wins, then the project's settings, then the question; with nobody
-    to ask, the default — so an install nobody can answer stays what it was.
+    The flag wins, then the project's settings; a tracker found in the project
+    (its data_dir) is asked about — keep or replace — and kept with nobody to
+    ask; otherwise the question, and with nobody to ask, the default.
     """
     where = f".claude/{PROTOCOL_SETTINGS}"
     try:
@@ -2951,7 +2976,7 @@ def _choose_tracker(project_dir: Path, flag: dict | None, ask: bool):
     if "tracker" not in choice:
         if settings.get("tracker"):
             choice["tracker"] = settings["tracker"]
-        elif found:
+        elif found and not (ask and _replace_found_tracker(found[0], lang)):
             choice["tracker"] = found[0]
         elif ask:
             choice = {**(_ask_tracker() or {}), **choice}
@@ -2962,7 +2987,7 @@ def _choose_tracker(project_dir: Path, flag: dict | None, ask: bool):
         return None
     stray = [f"--youtrack-{k}" for k in ("url", "project") if k in choice]
     if stray and name != YoutrackTracker.name:
-        print(f"\nERROR: {' and '.join(stray)} apply to a YouTrack project; "
+        print(f"\nERROR: {' and '.join(stray)} {'apply' if len(stray) > 1 else 'applies'} to a YouTrack project; "
               f"this one uses {name}. Add --tracker youtrack to switch it.")
         return None
     tracker = TRACKERS[name].configured(settings, choice)
@@ -3056,7 +3081,8 @@ def bootstrap_project(
                           dry_run=dry_run)
 
     chosen = _choose_tracker(project_dir, tracker_flag,
-                             ask_tracker and not dry_run and _stdin_is_a_person())
+                             ask_tracker and not dry_run and _stdin_is_a_person(),
+                             lang)
     if chosen is None:
         return 1
     tracker, previous = chosen
