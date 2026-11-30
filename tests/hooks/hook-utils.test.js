@@ -3,8 +3,6 @@ import { describe, it, expect, afterAll } from 'vitest';
 // hook-utils.cjs exports pure functions we can test directly
 const {
   getField,
-  parseBeadId,
-  parseEpicId,
   containsPathSegment,
 } = require('../../templates/hooks/hook-utils.cjs');
 
@@ -40,51 +38,6 @@ describe('getField', () => {
 
   it('returns false as-is', () => {
     expect(getField({ flag: false }, 'flag')).toBe(false);
-  });
-});
-
-describe('parseBeadId', () => {
-  it('extracts bead ID from text', () => {
-    expect(parseBeadId('BEAD_ID: tcp-7uv.1')).toBe('tcp-7uv.1');
-  });
-
-  it('handles alphanumeric IDs with dots and dashes', () => {
-    expect(parseBeadId('BEAD_ID: BD-001.2')).toBe('BD-001.2');
-  });
-
-  it('handles underscores', () => {
-    expect(parseBeadId('BEAD_ID: my_bead_1')).toBe('my_bead_1');
-  });
-
-  it('returns empty string when no match', () => {
-    expect(parseBeadId('no bead here')).toBe('');
-  });
-
-  it('returns empty string for null', () => {
-    expect(parseBeadId(null)).toBe('');
-  });
-
-  it('returns empty string for empty string', () => {
-    expect(parseBeadId('')).toBe('');
-  });
-
-  it('extracts first match from multiline', () => {
-    const text = 'line1\nBEAD_ID: abc-123\nBEAD_ID: def-456';
-    expect(parseBeadId(text)).toBe('abc-123');
-  });
-});
-
-describe('parseEpicId', () => {
-  it('extracts epic ID from text', () => {
-    expect(parseEpicId('EPIC_ID: tcp-7uv')).toBe('tcp-7uv');
-  });
-
-  it('returns empty string when no match', () => {
-    expect(parseEpicId('BEAD_ID: abc')).toBe('');
-  });
-
-  it('returns empty string for null', () => {
-    expect(parseEpicId(null)).toBe('');
   });
 });
 
@@ -736,6 +689,25 @@ describe('selectTracker', () => {
   it('picks beads where the project tracks work in beads', () => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-beads-'));
     fs.mkdirSync(path.join(project, '.beads'));
+
+    expect(withEnv(project, () => selectTracker()).name).toBe('beads');
+  });
+
+  it('picks the tracker .claude/protocol.json names, before any detection', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-chosen-'));
+    fs.mkdirSync(path.join(project, '.beads'));
+    fs.mkdirSync(path.join(project, '.claude'));
+    fs.writeFileSync(path.join(project, '.claude', 'protocol.json'),
+      '\uFEFF' + JSON.stringify({ tracker: 'youtrack', youtrack: { url: 'https://x', project: 'P' } }));
+
+    expect(withEnv(project, () => selectTracker()).name).toBe('youtrack');
+  });
+
+  it('detects as before when .claude/protocol.json names no tracker of ours', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-unknown-'));
+    fs.mkdirSync(path.join(project, '.beads'));
+    fs.mkdirSync(path.join(project, '.claude'));
+    fs.writeFileSync(path.join(project, '.claude', 'protocol.json'), '{"tracker": "other"}');
 
     expect(withEnv(project, () => selectTracker()).name).toBe('beads');
   });

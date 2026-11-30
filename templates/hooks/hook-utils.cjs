@@ -734,7 +734,22 @@ function registrySaysActive(projectDir) {
 // The trackers a project can track its work in, tried in this order. Each is
 // a file tracker-<name>.cjs next to this one; tracker-beads.cjs lists what a
 // tracker supplies.
-const TRACKERS = ['beads'];
+const TRACKERS = ['beads', 'youtrack'];
+
+/**
+ * The project's .claude/protocol.json — the tracker bootstrap recorded and
+ * its settings — or {} when there is none or it cannot be read. bootstrap
+ * keeps a BOM it found; JSON.parse does not take one.
+ */
+function protocolSettings(projectDir) {
+  try {
+    const text = fs.readFileSync(path.join(projectDir, '.claude', 'protocol.json'), 'utf8');
+    const data = JSON.parse(text.replace(/^\uFEFF/, ''));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  } catch {
+    return {};
+  }
+}
 
 /**
  * The tracker this project uses, or null when it uses none of ours.
@@ -746,6 +761,10 @@ const TRACKERS = ['beads'];
  */
 function selectTracker() {
   const projectDir = getProjectDir();
+  // The recorded choice first: a project moved from beads to YouTrack keeps
+  // its .beads/, which detection alone would still take for beads.
+  const chosen = protocolSettings(projectDir).tracker;
+  if (TRACKERS.includes(chosen)) return require(`./tracker-${chosen}.cjs`);
   for (const name of TRACKERS) {
     const tracker = require(`./tracker-${name}.cjs`);
     if (tracker.detect(projectDir)) return tracker;
@@ -756,29 +775,6 @@ function selectTracker() {
 /** The tracker a project gets when it has none yet: the first of TRACKERS. */
 function defaultTracker() {
   return require(`./tracker-${TRACKERS[0]}.cjs`);
-}
-
-// ---------------------------------------------------------------------------
-// Bead helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Extract BEAD_ID from text.  Matches "BEAD_ID: <id>" where id may contain
- * alphanumerics, dots, dashes, underscores.  Returns empty string if not found.
- */
-function parseBeadId(text) {
-  if (!text) return '';
-  const m = text.match(/BEAD_ID:\s*([A-Za-z0-9._-]+)/);
-  return m ? m[1] : '';
-}
-
-/**
- * Extract EPIC_ID from text (same pattern as BEAD_ID but with EPIC_ID prefix).
- */
-function parseEpicId(text) {
-  if (!text) return '';
-  const m = text.match(/EPIC_ID:\s*([A-Za-z0-9._-]+)/);
-  return m ? m[1] : '';
 }
 
 // ---------------------------------------------------------------------------
@@ -1046,12 +1042,11 @@ module.exports = {
   samePath,
   pluginActiveHere,
   leftoverProjectHooks,
+  protocolSettings,
   selectTracker,
   defaultTracker,
   readOwnVersion,
   updateNotice,
-  parseBeadId,
-  parseEpicId,
   containsPathSegment,
   splitCommandSegments,
   logError,

@@ -5688,6 +5688,7 @@ class TestTrackerRegistry:
         assert bootstrap.tracker_template(self.BEADS, self.BEADS.rule, lang).is_file()
         assert bootstrap.tracker_template(self.BEADS, self.BEADS.claude_md_section, lang).is_file()
         assert (TEMPLATES_DIR / "hooks" / self.BEADS.hook).is_file()
+        assert (TEMPLATES_DIR / "hooks" / bootstrap.TRACKERS["youtrack"].hook).is_file()
 
     def test_the_shared_rules_hold_no_tracker_rule(self):
         for rules_dir in (RULES_EN, RULES_RU):
