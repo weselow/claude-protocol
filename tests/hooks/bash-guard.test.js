@@ -41,8 +41,10 @@ function makeInput(command) {
   };
 }
 
+// Moved from beads to YouTrack: .beads/ is still there, protocol.json decides.
 const YOUTRACK_PROJECT = fs.mkdtempSync(path.join(os.tmpdir(), 'bash-guard-youtrack-'));
 fs.mkdirSync(path.join(YOUTRACK_PROJECT, '.claude'), { recursive: true });
+fs.mkdirSync(path.join(YOUTRACK_PROJECT, '.beads'), { recursive: true });
 fs.writeFileSync(path.join(YOUTRACK_PROJECT, '.claude', 'protocol.json'),
   JSON.stringify({ tracker: 'youtrack', youtrack: { url: 'https://yt.example', project: 'DEMO' } }));
 

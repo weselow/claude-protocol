@@ -67,6 +67,22 @@ async function report() {
 }
 
 describe('tracker-youtrack: the task lists', () => {
+  // session-start asks for the lists, then runs gh and git synchronously for
+  // as long as they take. That time is not YouTrack's: a live server must
+  // still be heard once the loop is free again.
+  it('does not count time the event loop was blocked against YouTrack', async () => {
+    useProject();
+    respond = () => [200, [issue('DEMO-7', 'Live issue')]];
+
+    const answer = youtrack.readTaskLists();
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, youtrack.TIMEOUT_MS + 500);
+    const output = [];
+    youtrack.reportTaskLists(await answer, output);
+
+    expect(output.join('\n')).toContain('DEMO-7 Live issue');
+  }, youtrack.TIMEOUT_MS * 3);
+
+
   it('lists the issues in progress, to verify and ready, asked with the token', async () => {
     useProject();
     respond = (url) => {

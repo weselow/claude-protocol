@@ -26,7 +26,7 @@ const ISSUE_ID = /^[A-Za-z][A-Za-z0-9_]*-\d+$/;
 const TASK_LISTS = [
   { name: 'In Progress', hint: 'resume these', shown: 5, query: 'State: {In Progress}' },
   { name: 'To Verify', hint: 'waiting for review', shown: 5, query: 'State: {To Verify}' },
-  { name: 'Ready', hint: 'no open dependencies', shown: 5, query: '#Unresolved has: -{depends on}' },
+  { name: 'Ready', hint: 'no "depends on" links', shown: 5, query: '#Unresolved has: -{depends on}' },
 ];
 
 function detect(projectDir) {
@@ -50,19 +50,49 @@ function connection() {
   return { url, project, token };
 }
 
+const TICK_MS = 200;
+
+/**
+ * An abort signal after TIMEOUT_MS of time the event loop was free. The lists
+ * are asked before session-start runs gh and git synchronously; while those
+ * block the loop the request cannot even be sent, and that time is not
+ * YouTrack's. A tick that comes late counts as at most two ticks, so once the
+ * session awaits the answer it still waits TIMEOUT_MS at most.
+ */
+function freeTimeTimeout() {
+  const controller = new AbortController();
+  let spent = 0;
+  let last = Date.now();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    spent += Math.min(now - last, 2 * TICK_MS);
+    last = now;
+    if (spent >= TIMEOUT_MS) {
+      clearInterval(timer);
+      controller.abort(new DOMException('YouTrack did not answer', 'TimeoutError'));
+    }
+  }, TICK_MS);
+  return { signal: controller.signal, clear: () => clearInterval(timer) };
+}
+
 /** GET an API path; the parsed body, or throws with what went wrong. */
 async function getJson(conn, apiPath, params) {
   const query = new URLSearchParams({ fields: FIELDS, ...params });
-  const response = await fetch(`${conn.url}/api/${apiPath}?${query}`, {
-    headers: { Authorization: `Bearer ${conn.token}`, Accept: 'application/json' },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    const error = new Error(`HTTP ${response.status}`);
-    error.status = response.status;
-    throw error;
+  const timeout = freeTimeTimeout();
+  try {
+    const response = await fetch(`${conn.url}/api/${apiPath}?${query}`, {
+      headers: { Authorization: `Bearer ${conn.token}`, Accept: 'application/json' },
+      signal: timeout.signal,
+    });
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return await response.json();
+  } finally {
+    timeout.clear();
   }
-  return response.json();
 }
 
 function describeFailure(err) {

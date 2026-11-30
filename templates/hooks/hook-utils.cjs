@@ -778,30 +778,6 @@ function defaultTracker() {
 }
 
 // ---------------------------------------------------------------------------
-// Bead helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Extract the task id from a dispatch prompt: "BEAD_ID: <id>", or
- * "TASK_ID: <id>" as the YouTrack CLAUDE.md section writes it. The id may
- * contain alphanumerics, dots, dashes, underscores. Empty string if not found.
- */
-function parseBeadId(text) {
-  if (!text) return '';
-  const m = text.match(/(?:BEAD|TASK)_ID:\s*([A-Za-z0-9._-]+)/);
-  return m ? m[1] : '';
-}
-
-/**
- * Extract EPIC_ID from text (same pattern as BEAD_ID but with EPIC_ID prefix).
- */
-function parseEpicId(text) {
-  if (!text) return '';
-  const m = text.match(/EPIC_ID:\s*([A-Za-z0-9._-]+)/);
-  return m ? m[1] : '';
-}
-
-// ---------------------------------------------------------------------------
 // Path helpers
 // ---------------------------------------------------------------------------
 
@@ -1071,8 +1047,6 @@ module.exports = {
   defaultTracker,
   readOwnVersion,
   updateNotice,
-  parseBeadId,
-  parseEpicId,
   containsPathSegment,
   splitCommandSegments,
   logError,
