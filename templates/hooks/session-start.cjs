@@ -42,12 +42,12 @@ runHook('session-start', async () => {
   const repoRoot = execCommand('git', ['-C', projectDir, 'rev-parse', '--show-toplevel']);
 
   collectDoubleInstall(projectDir, output);
-  output.push(...tracker.sessionWarnings());
+  output.push(...await tracker.sessionWarnings());
   // Asked now, printed last: the tracker works on the lists while the checks
   // below run.
   const taskLists = tracker.readTaskLists();
   collectUpdateNotice(output);
-  collectMergedWorktrees(tracker, projectDir, repoRoot, output);
+  await collectMergedWorktrees(tracker, projectDir, repoRoot, output);
   collectOpenPrs(repoRoot, output);
   tracker.reportTaskLists(await taskLists, output);
 
@@ -208,7 +208,7 @@ function collectUpdateNotice(output) {
  * "+ ", so no name ever matched. A check that fails quietly looks exactly like
  * one with nothing to report — when neither source can answer, that is said.
  */
-function collectMergedWorktrees(tracker, projectDir, repoRoot, output) {
+async function collectMergedWorktrees(tracker, projectDir, repoRoot, output) {
   if (!repoRoot || !fs.existsSync(path.join(projectDir, '.worktrees'))) return;
 
   const worktrees = listTaskWorktrees(tracker, repoRoot);
@@ -227,14 +227,14 @@ function collectMergedWorktrees(tracker, projectDir, repoRoot, output) {
     .filter(worktree => worktree.verdict);
   if (found.length === 0) return;
 
-  const tasks = tracker.confirmTasks(found.map(worktree => worktree.taskGuess));
+  const tasks = await tracker.confirmTasks(found.map(worktree => worktree.taskGuess));
   for (const worktree of found) {
     reportMergedWorktree(worktree, tracker.mergedTaskLines(tasks.get(worktree.taskGuess)), output);
   }
 }
 
 function warnNobodyAnswered(output) {
-  output.push('WARNING: could not tell which .worktrees/bd-* branches were merged.');
+  output.push('WARNING: could not tell which task worktrees have their branch merged.');
   output.push('   Neither GitHub (merged pull requests of origin) nor git (branches');
   output.push('   merged into the main branch) answered, so leftover worktrees go');
   output.push('   unreported.');

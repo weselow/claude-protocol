@@ -66,7 +66,7 @@ runHook('validate-completion', () => {
   if (at < 0) approve();
 
   verifyChecklist(lines, at, tracker);
-  const worktree = resolveWorktree(lines, at);
+  const worktree = resolveWorktree(lines, at, tracker);
   verifyLinkedWorktree(worktree);
   verifyCommitted(worktree);
   verifyPushed(worktree);
@@ -185,13 +185,13 @@ function verifyChecklist(lines, at, tracker) {
 }
 
 /** The absolute worktree path from the report's Worktree: line, which must exist. */
-function resolveWorktree(lines, at) {
+function resolveWorktree(lines, at, tracker) {
   const label = findLabel(lines, at, 'Worktree(?:\\s+(?:path|dir|directory))?');
   const written = label ? worktreeText(lines, label) : '';
   if (!written) {
     block(
       'The completion report names no worktree.\n\n' +
-      'Add the path of the worktree you worked in, e.g.\nWorktree: .worktrees/bd-{BEAD_ID}'
+      `Add the path of the worktree you worked in, e.g.\nWorktree: ${tracker.worktreeExample}`
     );
   }
   const worktree = path.resolve(getProjectDir(), fromGitBash(written));
@@ -213,7 +213,7 @@ function isDirectory(p) {
  * Block unless the path is the top directory of a linked worktree. Git
  * answers both questions itself, so no path strings are compared: a prefix
  * means a directory inside a checkout, and a git dir that is the common one
- * means the main checkout, where bead work does not happen.
+ * means the main checkout, where task work does not happen.
  */
 function verifyLinkedWorktree(worktree) {
   const prefix = git(worktree, 'rev-parse', '--show-prefix');
@@ -227,7 +227,7 @@ function verifyLinkedWorktree(worktree) {
     );
   }
   if (isMainCheckout(worktree)) {
-    block(`The path on the Worktree: line is the main checkout, not a bead worktree: ${worktree}\n\n${RETRY}`);
+    block(`The path on the Worktree: line is the main checkout, not a task worktree: ${worktree}\n\n${RETRY}`);
   }
 }
 
@@ -280,7 +280,7 @@ function verifyPushed(worktree) {
   // The full name: a tag of the same name turns the short one into "heads/x".
   const ref = git(worktree, 'symbolic-ref', '-q', 'HEAD');
   if (!ref) {
-    block(`The worktree is on a detached HEAD: ${worktree}\n\nCheck out the bead branch, commit and push it.`);
+    block(`The worktree is on a detached HEAD: ${worktree}\n\nCheck out the task branch, commit and push it.`);
   }
   const listing = git(worktree, 'ls-remote', '--heads', 'origin', ref);
   if (listing === null) return;

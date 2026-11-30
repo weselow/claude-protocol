@@ -758,6 +758,22 @@ describe('selectTracker', () => {
       expect(typeof tracker[name], name).toBe('function');
     }
     expect(typeof tracker.missingHint).toBe('string');
+    expect(typeof tracker.worktreeExample).toBe('string');
+  });
+
+  // A tracker behind a REST API has no synchronous way to ask it anything, so
+  // every question session-start puts to a tracker is answered by a promise.
+  it('answers session-start with promises', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-async-'));
+    fs.mkdirSync(path.join(project, '.beads'));
+    const tracker = withEnv(project, () => selectTracker());
+
+    const warnings = tracker.sessionWarnings();
+    const tasks = tracker.confirmTasks([]);
+    expect(warnings).toBeInstanceOf(Promise);
+    expect(tasks).toBeInstanceOf(Promise);
+    expect(Array.isArray(await warnings)).toBe(true);
+    expect(await tasks).toBeInstanceOf(Map);
   });
 });
 

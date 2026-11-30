@@ -380,6 +380,8 @@ describe('validate-completion: the worktree', () => {
     const decision = runHook(dir, { last_assistant_message: report({ worktree: null }) });
     expect(decision.decision).toBe('block');
     expect(decision.reason).toContain('Worktree:');
+    // The example path is the tracker's: for beads, .worktrees/bd-<id>.
+    expect(decision.reason).toContain('Worktree: .worktrees/bd-{BEAD_ID}');
   });
 
   it('blocks when the named worktree does not exist, and names the path it looked at', () => {

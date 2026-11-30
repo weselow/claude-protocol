@@ -13,17 +13,24 @@
 //   checkCommand(segment)
 //                        bash-guard: the reason to refuse one command of a
 //                        chain, or '' to let it through. Applies to agents too.
-//   sessionWarnings()    session-start: lines about the tracker itself
+//   sessionWarnings()    session-start: a promise of lines about the tracker
+//                        itself
 //   readTaskLists()      session-start: a promise of the lists to show
 //   reportTaskLists(lists, output)
 //   worktreeTask(entry)  session-start: the task id a worktree's name points
 //                        at ('' for none), or null when it is not a task
 //                        worktree; entry is { path, branch }
-//   confirmTasks(ids)    Map of id -> task for the ids the tracker confirms;
-//                        a task has at least id and status
+//   confirmTasks(ids)    a promise of a Map of id -> task for the ids the
+//                        tracker confirms; a task has at least id and status
 //   mergedTaskLines(task)
 //                        what to say about the task of a merged worktree
 //   showCommand(id)      the command that shows a task, for messages
+//   worktreeExample      a task worktree path, for messages
+//
+// sessionWarnings, readTaskLists and confirmTasks ask the tracker itself, so
+// they return promises: Node has no synchronous HTTP, and a tracker behind a
+// REST API could not answer otherwise. checkCommand stays synchronous —
+// bash-guard decides before the command runs.
 
 const fs = require('fs');
 const path = require('path');
@@ -191,7 +198,7 @@ function incompleteChildren(closeId) {
  * Also teaches execCommand whether bd is a .cmd wrapper, so the list queries
  * go the right way on the first try: call it before readTaskLists.
  */
-function sessionWarnings() {
+async function sessionWarnings() {
   const found = parseBdVersion(execCommand('bd', ['version']) || '');
   if (!versionBelow(found, BD_MIN_VERSION)) return [];
   return [
@@ -301,7 +308,7 @@ function worktreeTask({ path: where, branch }) {
  * A branch name may also hold what no id does. Such a guess is not asked
  * about, so one odd name does not cost the others their answer.
  */
-function confirmTasks(guesses) {
+async function confirmTasks(guesses) {
   const ids = guesses.filter(guess => BEAD_ID.test(guess));
   const beads = new Map();
   if (ids.length === 0) return beads;
@@ -338,4 +345,5 @@ module.exports = {
   confirmTasks,
   mergedTaskLines,
   showCommand: (id) => `bd show ${id}`,
+  worktreeExample: '.worktrees/bd-{BEAD_ID}',
 };
