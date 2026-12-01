@@ -13,6 +13,6 @@
     "./templates/agents/code-reviewer.md",
     "./templates/agents/merge-supervisor.md"
   ],
-  "commands": ["./commands/init.md"],
+  "commands": ["./commands/init.md", "./commands/upgrade.md"],
   "skills": "./templates/skills"
 }

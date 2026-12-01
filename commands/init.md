@@ -20,7 +20,7 @@ python "${CLAUDE_PLUGIN_ROOT}/bootstrap.py" --project-dir . --project-only --wit
 
 Use `python3` instead of `python` on macOS and Linux.
 
-Two things to pass on to the user when it finishes:
+What to pass on to the user when it finishes:
 
 - If the output has a **Handed over to the plugin** section, this project had
   an older install from `npx claude-protocol init`. Those files are removed and
@@ -44,3 +44,8 @@ Two things to pass on to the user when it finishes:
 
 Do not edit files by hand to work around a failure — report what the bootstrap
 said.
+
+Always end with this line to the user, whatever the outcome: auto-update of
+plugins from third-party marketplaces is off by default; to turn it on, go to
+`/plugin` → **Marketplaces** → **claude-protocol** → **Enable auto-update**.
+Whether it is on cannot be checked from here — do not say it is on or off.
