@@ -3408,12 +3408,17 @@ class TestPluginManifests:
     def test_the_upgrade_command_runs_the_project_half(self):
         """Updating the plugin leaves the rules and the CLAUDE.md block in the
         project as they were; this command is what brings them up."""
-        text = (REPO_ROOT / "commands" / "upgrade.md").read_text(encoding="utf-8")
+        def bootstrap_call(name):
+            text = (REPO_ROOT / "commands" / name).read_text(encoding="utf-8")
+            calls = [line for line in text.splitlines()
+                     if "bootstrap.py" in line and line.startswith("python")]
+            assert len(calls) == 1, f"{name}: one bootstrap call expected"
+            return calls[0]
 
-        assert "bootstrap.py" in text
-        assert "--project-only" in text
-        assert "--upgrade" in text
-        assert "$ARGUMENTS" in text
+        init_call = bootstrap_call("init.md")
+        assert init_call.endswith(" $ARGUMENTS")
+        expected = init_call[:-len(" $ARGUMENTS")] + " --upgrade $ARGUMENTS"
+        assert bootstrap_call("upgrade.md") == expected
 
     @pytest.mark.parametrize("name", ["init.md", "upgrade.md"])
     def test_each_command_says_how_to_turn_on_auto_update(self, name):
