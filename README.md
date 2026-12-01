@@ -59,6 +59,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+### v3.13.0 (2026-12-01)
+
 - **`/claude-protocol:upgrade` for plugin installs** — updating the plugin brings new hooks, agents and skills, but not the rules and the `CLAUDE.md` block in a project. The new command upgrades that project half (`--project-only --upgrade`; `--dry-run` and `--force` pass through) and reports what was updated, what was removed (copies in `.claude/.upgrades/<timestamp>/`) and which edited files kept your version. Both plugin commands end with how to turn on auto-update, which is off by default for third-party marketplaces, and the session-start notice of a newer version names `/claude-protocol:upgrade` as the second step.
 
 ### v3.12.1 (2026-12-01)
