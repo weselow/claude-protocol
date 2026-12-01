@@ -54,25 +54,6 @@ skips these steps.
 Plan accepted — continue with your tracker's workflow rule in `.claude/rules/`:
 size check, create tasks, dispatch. Not repeated here.
 
-## After the work — worklog
-
-Append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md`: what was done,
-why this way, what to check first when it breaks, what was deliberately left
-alone. One file per task, not per step.
-
-**The worklog and the task are different records — never write the same thing
-twice:**
-
-| Where | What | Why |
-|---|---|---|
-| Comments on the task (the tracker's rule says how) | progress, findings, decisions for this task | lives with the task, closes with it |
-| Project memory (`.memory/`) | a lesson for this project | its `MEMORY.md` index is loaded in every session of this project |
-| Shared memory | a lesson that will help in another project — where the "Memory: where to write" block in `~/.claude/CLAUDE.md` says; not set up — project memory | once shared memory is set up, its index is loaded in every project |
-| `docs/worklog/` | what to check first when it breaks, what was left alone and why | found by grep six months later, long after the task closed |
-
-The repository may be public — before writing, check the paragraph for internal
-addresses, keys, and customer names.
-
 ## Banned
 
 - Searching the whole project "to see what else is there" instead of asking for
