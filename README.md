@@ -59,6 +59,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+- **`npx claude-protocol` starts on Linux and macOS again** — since v3.8.0 `scripts/cli.js` had CRLF line endings, so its first line read `#!/usr/bin/env node\r` and `env` answered `'node\r': No such file or directory` (Windows was not affected: npm's wrapper reads the first line itself). The file is LF now. `package.json` names the bin as `scripts/cli.js` and the repository as `git+https://….git`, the way npm keeps them, so publishing no longer warns that the bin "was invalid and removed".
+
 ### v3.12.0 (2026-12-01)
 
 - **Leaner orchestrator text, no entering worktrees** — the "Agents" section is gone from CLAUDE.md (Claude Code lists agents itself); the CLAUDE.md tracker section and the workflow rule no longer repeat each other (agent sizing lives in the workflow rule, the `bd prime` line and the long `git worktree add` note are gone). The tracker section gains a brief template for implementers (absolute worktree path, push without a PR, a report cap, 3–4 code agents at a time), review by `code-reviewer`, separate merge and close, and "stay out of worktrees: `git -C`, `git show`". init/upgrade add `claudeMdExcludes: ["**/.worktrees/**"]` to `.claude/settings.local.json`, so reading a file in a worktree no longer loads its rules again; it is not in `settings.json`, because a committed setting reaches the worktree and a session started there would load no rules. Shorter descriptions for the bead-review and memory-sort skills.
