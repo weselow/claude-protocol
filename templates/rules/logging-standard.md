@@ -1,10 +1,15 @@
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte}"
+  - "**/*.{py,rb,php,pl}"
+  - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
+  - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
+  - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
+---
 # Logging Standard
 
-## Infrastructure
-
-- **Sentry** — error/fatal (automatic exception capture)
-- **Seq** — structured logs at all levels
-- Languages: Node (pino), Python (structlog), C# (Serilog)
+Log with the tools the project already uses; this rule says when and what.
 
 ## Triggers: when to add logging
 
@@ -25,4 +30,4 @@ When writing code, **stop and think about logs** if you:
 - **Always trace_id** to correlate requests across services
 - **Measure duration_ms** on any I/O operations
 - **NEVER:** passwords, tokens, card numbers, PII — only masked/hashed
-- **Levels:** fatal/error → Sentry + Seq, warn/info → Seq, debug → dev only
+- **Levels:** error — someone has to act; warn — degraded but working; info — business events; debug — development only

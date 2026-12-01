@@ -62,6 +62,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 - **Leaner orchestrator text, no entering worktrees** — the "Agents" section is gone from CLAUDE.md (Claude Code lists agents itself); the CLAUDE.md tracker section and the workflow rule no longer repeat each other (agent sizing lives in the workflow rule, the `bd prime` line and the long `git worktree add` note are gone). The tracker section gains a brief template for implementers (absolute worktree path, push without a PR, a report cap, 3–4 code agents at a time), review by `code-reviewer`, separate merge and close, and "stay out of worktrees: `git -C`, `git show`". init/upgrade add `claudeMdExcludes: ["**/.worktrees/**"]` to `.claude/settings.local.json`, so reading a file in a worktree no longer loads its rules again; it is not in `settings.json`, because a committed setting reaches the worktree and a session started there would load no rules. Shorter descriptions for the bead-review and memory-sort skills.
 
 - **Executor instructions out of the always-loaded rules** — task start, work, worklog and the completion report moved from `beads-workflow.md` / `youtrack-workflow.md` and `pre-code-workflow.md` into `.claude/executor.md`, installed outside `.claude/rules/`. The `memory-pointer` hook hands it to code-writing agents at start (not to code-reviewer, merge-supervisor, Explore, Plan); the orchestrator no longer carries ~3–4 thousand characters of it. It adds a few lessons: start from fresh `origin/main`, stay in your worktree, take down junctions before removing a worktree on Windows. The AGENTS.md block points other tools at it.
+- **Rules for the shell and file edits; bash-guard warns about heredoc scripts** — two new rules: `shell-and-files.md` (scripts with backslashes go to a file, line endings, `&&` chains, short output, secrets, long runs) and `shell-windows.md` (Git Bash and PowerShell on Windows only; elsewhere its first line says to skip it). On Windows bash-guard warns, without refusing, when a heredoc holding backslashes is fed to python, node or perl — in any project, with or without a tracker.
+- **Code rules load only when code is touched, and lost what did not belong** — `tdd-workflow`, `logging-standard`, `resilience-standard` and `implementation-standard` carry a `paths:` list of source-file masks, so Claude Code loads them when a code file is read or written, not in every session. logging-standard no longer names Sentry, Seq or particular libraries; resilience-standard is cut to triggers and five strategies; implementation-standard no longer tells an implementer to start a reviewer (review is assigned by whoever leads) and gives a short self-check instead; debugging-standard drops repeats and says what to do with a red check your change did not touch; the Russian communication-style keeps six examples instead of twenty; pre-code-workflow takes entry points from the task when working from one, and tells the planner to read the code rules, which a plan comes before.
 
 ### v3.11.0 (2026-12-01)
 
@@ -347,6 +349,8 @@ Full details: [docs/decisions-en.md](docs/decisions-en.md)
     logging-standard.md
     tdd-workflow.md
     resilience-standard.md
+    shell-and-files.md
+    shell-windows.md
   skills/
     project-discovery/      # Extracts project conventions
     bead-review/            # Review procedure and the request form
@@ -728,6 +732,8 @@ Included by default. Skip with `--no-rules`. Russian version: `npx claude-protoc
 | logging-standard | Trigger-based: "creating API endpoint → add logging". Covers external calls, payments, auth, background jobs. Sentry + Seq. |
 | tdd-workflow | Trigger-based: "new function → write test first". RED → GREEN → REFACTOR cycle. Clear exceptions (configs, DTOs, migrations). |
 | resilience-standard | Trigger-based: "calling external API → what if timeout/5xx?". Covers DB, payments, files, background jobs. Strategies: retry, fallback, circuit breaker, compensation. |
+| shell-and-files | Trigger-based: shell commands and script edits. Scripts with backslashes go to a file, not a heredoc; mixed line endings stay as they are; `&&` between dependent steps; find before reading; secrets never printed; long runs awaited with a timeout. |
+| shell-windows | Read only under Git Bash or PowerShell on Windows: MSYS path conversion, CRLF from Python text mode and `sed -i`, quotes in `git commit` from PowerShell, .NET ignoring `cd`. |
 
 ## FAQ
 

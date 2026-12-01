@@ -418,3 +418,44 @@ describe('bash-guard for a subagent', () => {
     expect(result.stdout).toBe('');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Heredoc with backslashes fed to an interpreter
+// ---------------------------------------------------------------------------
+// Git Bash on Windows has turned \n in such scripts into a real newline and
+// \1 into a control byte. A warning, never a refusal, and only on Windows.
+
+describe('bash-guard on a heredoc script with backslashes', () => {
+  const script = "python - <<'EOF'\nprint('a\\nb')\nEOF";
+
+  it.runIf(process.platform === 'win32')('warns without refusing on Windows', () => {
+    const out = JSON.parse(runHook(makeInput(script)).stdout);
+
+    expect(out.hookSpecificOutput.additionalContext).toContain('heredoc');
+    expect(out.hookSpecificOutput.permissionDecision).toBeUndefined();
+  });
+
+  it.runIf(process.platform === 'win32')('warns in a project with no tracker too', () => {
+    const result = runHook(makeInput(script), { CLAUDE_PROJECT_DIR: PLAIN_PROJECT });
+
+    expect(result.stdout).toContain('additionalContext');
+  });
+
+  it.runIf(process.platform !== 'win32')('stays silent off Windows', () => {
+    expect(runHook(makeInput(script)).stdout).toBe('');
+  });
+
+  it('stays silent for a heredoc with no interpreter', () => {
+    expect(runHook(makeInput("cat > a.txt <<'EOF'\na\\nb\nEOF")).stdout).toBe('');
+  });
+
+  it('stays silent for an interpreter heredoc with no backslash', () => {
+    expect(runHook(makeInput("python - <<'EOF'\nprint(1)\nEOF")).stdout).toBe('');
+  });
+
+  it('still denies a guarded command next to the heredoc', () => {
+    const result = runHook(makeInput(`git worktree add x -b x && ${script}`));
+
+    expect(result.stdout).toContain('"deny"');
+  });
+});

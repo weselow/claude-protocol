@@ -1,3 +1,12 @@
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte}"
+  - "**/*.{py,rb,php,pl}"
+  - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
+  - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
+  - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
+---
 # IMPLEMENTATION STANDARD
 
 Applies once you are writing code. How work *starts* — understanding, reuse or
@@ -22,21 +31,18 @@ write, plan — is `pre-code-workflow.md`.
 After each code block: lint → compile → test → run. Not at the end of the task —
 after each block, so a failure points at the last thing you wrote.
 
-## Self-review (after completing a task)
+## Before handing the work in
 
-Commit, then have the written code reviewed by the `code-reviewer` subagent —
-it follows the `bead-review` skill and reads commits, not the working tree.
-Besides the task itself, the review checks:
+Review is assigned by whoever leads the work, not by the implementer. Before
+handing in, go over your own diff:
 
-- Are there unhandled errors being silently swallowed?
-- Are there SQL injection, XSS, or other vulnerabilities at input boundaries?
-- Are metrics met (function <30, class <200, nesting <4)?
-- Is there duplication worth extracting?
-- Is logging added per logging-standard triggers?
-- Are tests written per tdd-workflow triggers?
-- Does code match project conventions (project CLAUDE.md)?
+- Is any error swallowed silently?
+- Is input checked where it enters (injection, XSS)?
+- Are the metrics above met, with no duplication worth extracting?
+- Are logging and tests in place where their rules call for them?
+- Does the code follow the project's conventions?
 
-If >3 files or >50 lines changed — run `/simplify` for cleanup and refactoring.
+More than 3 files or 50 lines changed — make one more pass just to simplify.
 
 ## Banned
 
