@@ -497,6 +497,7 @@ describe('execCommand argument passing', () => {
   // leaves the program behind the wrapper running for good: nothing tries
   // again, and cmd.exe, the program's parent, is gone right after. A taskkill
   // as slow as that is stood in for here, so the test does not depend on load.
+  // What it checks is that the limit stands above such a slow taskkill.
   it('stops the program behind a .cmd wrapper even when taskkill is slow', async ({ skip }) => {
     skip(!onWindows, ONLY_WINDOWS);
     const tool = hangingWrapper('cp-hang-slow-kill');

@@ -171,9 +171,10 @@ const REFUSED = Object.freeze({ error: new Error('not safe to pass through cmd.e
 // with three full test runs side by side. Cut off at this limit it leaves the
 // program behind a .cmd wrapper running for good — nothing tries again, and
 // its parent is stopped right after. So the limit is only a backstop against
-// a taskkill that never answers, not an estimate of how long it takes. With
-// the 10 s default limit of a command, a hook still ends well within the 60 s
-// Claude Code gives it.
+// a taskkill that never answers, not an estimate of how long it takes. One
+// command at its 10 s default then ends within 25 s. Several stopped one
+// after another add up only when taskkill hangs outright: rare, and still
+// better than a program left running for good.
 const TASKKILL_TIMEOUT_MS = 15000;
 
 // How long settleSync waits for its worker beyond the command's own limit:
