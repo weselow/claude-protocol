@@ -1755,8 +1755,15 @@ class TestWrapperRunsFromAnyCwd:
 RULES_EN = TEMPLATES_DIR / "rules"
 RULES_RU = TEMPLATES_DIR / "rules-ru"
 # The tracker's own rule lives with the tracker, not with the shared rules.
-TRACKER_RULES = {"en": TEMPLATES_DIR / "trackers" / "beads" / "en",
-                 "ru": TEMPLATES_DIR / "trackers" / "beads" / "ru"}
+# Its files may be pieces of a common template, so a test reads the document
+# as bootstrap assembles it, never the tracker's file by its path.
+def _tracker_doc(tracker, part, lang):
+    """The text bootstrap installs for a tracker's rule, executor or CLAUDE.md
+    section (part), before render() fills the tracker's settings in."""
+    entry = bootstrap.TRACKERS[tracker]
+    doc = {"rule": entry.rule_doc, "executor": entry.executor_doc,
+           "claude_md_section": entry.claude_md_doc}[part]
+    return bootstrap.tracker_text(entry, getattr(entry, part), doc, lang)
 
 # validate-completion.cjs matches these literally in a subagent's final report.
 # A translation that localises them would block every completed task.
@@ -1782,13 +1789,13 @@ class TestRuleSets:
         for rule in RULES_RU.glob("*.md"):
             assert _cyrillic(rule.read_text(encoding="utf-8")), f"{rule.name} is not translated"
 
-    @pytest.mark.parametrize("rules_dir", TRACKER_RULES.values(), ids=["en", "ru"])
-    def test_executor_keeps_the_report_format(self, rules_dir):
+    @pytest.mark.parametrize("lang", ["en", "ru"])
+    def test_executor_keeps_the_report_format(self, lang):
         """bootstrap installs the translated executor.md when one exists, so
         every translation must keep the strings the hook matches."""
-        text = (rules_dir / "executor.md").read_text(encoding="utf-8")
+        text = _tracker_doc("beads", "executor", lang)
         for marker in REPORT_MARKERS:
-            assert marker in text, f"{rules_dir.name}/executor.md lost '{marker}'"
+            assert marker in text, f"{lang} executor.md lost '{marker}'"
 
     @pytest.mark.parametrize("tracker", ["beads", "youtrack"])
     @pytest.mark.parametrize("lang", ["en", "ru"])
@@ -1796,12 +1803,11 @@ class TestRuleSets:
         """The workflow rule loads into every session, the orchestrator's too;
         the completion report and the executor's steps only in executor.md."""
         entry = bootstrap.TRACKERS[tracker]
-        rule = bootstrap.tracker_template(entry, entry.rule, lang).read_text(encoding="utf-8")
+        rule = _tracker_doc(tracker, "rule", lang)
         assert "COMPLETE" not in rule and "Checklist:" not in rule
         assert "`.claude/executor.md`" in rule
-        executor = bootstrap.tracker_template(entry, entry.executor, lang)
-        assert executor.parent.name == lang
-        assert "docs/worklog/" in executor.read_text(encoding="utf-8")
+        assert bootstrap.tracker_template(entry, entry.executor, lang).parent.name == lang
+        assert "docs/worklog/" in _tracker_doc(tracker, "executor", lang)
 
     @pytest.mark.parametrize("rules_dir", [RULES_EN, RULES_RU], ids=["en", "ru"])
     def test_every_rule_states_when_it_fires(self, rules_dir):
@@ -1830,8 +1836,8 @@ class TestRuleSets:
         """A ceiling, not a target: rules are paid for on every single session,
         so growth has to be a deliberate decision, not a drift."""
         for lang, rules_dir in (("en", RULES_EN), ("ru", RULES_RU)):
-            rules = [*rules_dir.glob("*.md"), TRACKER_RULES[lang] / "beads-workflow.md"]
-            total = sum(len(f.read_text(encoding="utf-8")) for f in rules)
+            total = sum(len(f.read_text(encoding="utf-8")) for f in rules_dir.glob("*.md"))
+            total += len(bootstrap._lf(_tracker_doc("beads", "rule", lang)))
             assert total < 20000, f"{rules_dir.name}: {total} characters"
 
 
@@ -5770,8 +5776,8 @@ class TestTrackerRegistry:
 
     @pytest.mark.parametrize("lang", ["en", "ru"])
     def test_every_file_the_entry_names_ships(self, lang):
-        assert bootstrap.tracker_template(self.BEADS, self.BEADS.rule, lang).is_file()
-        assert bootstrap.tracker_template(self.BEADS, self.BEADS.claude_md_section, lang).is_file()
+        for part in ("rule", "executor", "claude_md_section"):
+            assert _tracker_doc("beads", part, lang)
         assert (TEMPLATES_DIR / "hooks" / self.BEADS.hook).is_file()
         assert (TEMPLATES_DIR / "hooks" / bootstrap.TRACKERS["youtrack"].hook).is_file()
 
@@ -5840,16 +5846,130 @@ class TestTrackerRegistry:
         installer = _installer(tmp_path)
         copy_rules_and_skills(False, "ru", installer, with_skills=False)
         installed = (tmp_path / ".claude" / "rules" / "beads-workflow.md").read_bytes()
-        assert installed == (TRACKER_RULES["ru"] / "beads-workflow.md").read_bytes()
+        assert installed == _tracker_doc("beads", "rule", "ru").encode("utf-8")
 
     def test_the_executor_goes_beside_the_rules_not_into_them(self, tmp_path):
         """Out of .claude/rules/, Claude Code does not load it by itself."""
         installer = _installer(tmp_path)
         copy_rules_and_skills(False, "ru", installer, with_skills=False)
         installed = (tmp_path / ".claude" / "executor.md").read_bytes()
-        assert installed == (TRACKER_RULES["ru"] / "executor.md").read_bytes()
+        assert installed == _tracker_doc("beads", "executor", "ru").encode("utf-8")
         assert not (tmp_path / ".claude" / "rules" / "executor.md").exists()
         assert "executor.md" in installer.manifest["files"]
+
+
+# ============================================================================
+# Tracker templates: a common template plus the tracker's pieces
+# ============================================================================
+
+FAKE_TRACKER = SimpleNamespace(name="fake")
+
+
+def _template_tree(tmp_path, monkeypatch, files):
+    """templates/trackers under tmp_path, files given as {relative path: text}."""
+    root = tmp_path / "trackers"
+    for rel, text in files.items():
+        write_verbatim(root / rel, text)
+    monkeypatch.setattr(bootstrap, "TRACKERS_DIR", root)
+
+
+def _assemble(tmp_path, monkeypatch, common, pieces, lang="en"):
+    _template_tree(tmp_path, monkeypatch, {"common/en/doc.md": common,
+                                           "fake/en/rule.md": pieces})
+    return bootstrap.tracker_text(FAKE_TRACKER, "rule.md", "doc.md", lang)
+
+
+class TestTrackerPieces:
+    def test_pieces_are_split_on_their_headers(self):
+        text = "<!-- piece: a -->\none\n<!-- piece: b -->\ntwo\nlines\n"
+        assert bootstrap.parse_pieces(text, "x.md") == {"a": "one\n", "b": "two\nlines\n"}
+
+    def test_the_last_piece_runs_to_the_end_of_the_file(self):
+        assert bootstrap.parse_pieces("<!-- piece: a -->\nend", "x.md") == {"a": "end"}
+
+    def test_crlf_pieces_keep_their_line_endings(self):
+        text = "<!-- piece: a -->\r\none\r\n<!-- piece: b -->\r\ntwo\r\n"
+        assert bootstrap.parse_pieces(text, "x.md") == {"a": "one\r\n", "b": "two\r\n"}
+
+    def test_text_before_the_first_header_is_an_error(self):
+        with pytest.raises(bootstrap.TemplateError, match="x.md"):
+            bootstrap.parse_pieces("stray\n<!-- piece: a -->\none\n", "x.md")
+
+    def test_a_repeated_piece_name_is_an_error(self):
+        text = "<!-- piece: a -->\none\n<!-- piece: a -->\ntwo\n"
+        with pytest.raises(bootstrap.TemplateError, match=r"x\.md.*\ba\b"):
+            bootstrap.parse_pieces(text, "x.md")
+
+    def test_a_slot_inside_a_line_takes_the_piece_without_its_newline(self, tmp_path, monkeypatch):
+        text = _assemble(tmp_path, monkeypatch, "Run {{cmd}} now.\n",
+                         "<!-- piece: cmd -->\n`bd ready`\n")
+        assert text == "Run `bd ready` now.\n"
+
+    def test_a_slot_on_its_own_line_takes_a_block(self, tmp_path, monkeypatch):
+        text = _assemble(tmp_path, monkeypatch, "Top\n{{steps}}\nBottom\n",
+                         "<!-- piece: steps -->\n1. one\n2. two\n")
+        assert text == "Top\n1. one\n2. two\nBottom\n"
+
+    def test_a_line_holding_only_an_empty_piece_goes(self, tmp_path, monkeypatch):
+        text = _assemble(tmp_path, monkeypatch, "Top\n{{extra}}\nBottom {{tail}}.\n",
+                         "<!-- piece: extra -->\n<!-- piece: tail -->\n\n")
+        assert text == "Top\nBottom .\n"
+
+    def test_crlf_files_assemble_byte_for_byte(self, tmp_path, monkeypatch):
+        text = _assemble(tmp_path, monkeypatch, "A\r\n{{b}}\r\nC {{d}}\r\n",
+                         "<!-- piece: b -->\r\nB1\r\nB2\r\n<!-- piece: d -->\r\nD\r\n")
+        assert text == "A\r\nB1\r\nB2\r\nC D\r\n"
+
+    def test_a_slot_without_a_piece_is_an_error(self, tmp_path, monkeypatch):
+        with pytest.raises(bootstrap.TemplateError, match=r"rule\.md.*\bmissing\b"):
+            _assemble(tmp_path, monkeypatch, "{{missing}}\n", "<!-- piece: other -->\nx\n")
+
+    def test_a_piece_without_a_slot_is_an_error(self, tmp_path, monkeypatch):
+        with pytest.raises(bootstrap.TemplateError, match=r"rule\.md.*\bspare\b"):
+            _assemble(tmp_path, monkeypatch, "{{a}}\n",
+                      "<!-- piece: a -->\nx\n<!-- piece: spare -->\ny\n")
+
+    def test_a_common_template_without_pieces_is_an_error(self, tmp_path, monkeypatch):
+        _template_tree(tmp_path, monkeypatch, {"common/en/doc.md": "{{a}}\n"})
+        with pytest.raises(bootstrap.TemplateError, match=r"rule\.md"):
+            bootstrap.tracker_text(FAKE_TRACKER, "rule.md", "doc.md", "en")
+
+    def test_untranslated_files_fall_back_to_english(self, tmp_path, monkeypatch):
+        _template_tree(tmp_path, monkeypatch, {
+            "common/en/doc.md": "en {{a}}\n",
+            "fake/en/rule.md": "<!-- piece: a -->\nen piece\n",
+            "fake/ru/rule.md": "<!-- piece: a -->\nru piece\n"})
+        assert bootstrap.tracker_text(FAKE_TRACKER, "rule.md", "doc.md", "ru") == "en ru piece\n"
+        write_verbatim(tmp_path / "trackers" / "common" / "ru" / "doc.md", "ru {{a}}\n")
+        (tmp_path / "trackers" / "fake" / "ru" / "rule.md").unlink()
+        assert bootstrap.tracker_text(FAKE_TRACKER, "rule.md", "doc.md", "ru") == "ru en piece\n"
+
+    def test_without_a_common_template_the_tracker_file_is_whole(self, tmp_path, monkeypatch):
+        whole = "Whole {{not a slot}}\r\n<!-- piece: kept -->\n"
+        _template_tree(tmp_path, monkeypatch, {"fake/en/rule.md": whole})
+        assert bootstrap.tracker_text(FAKE_TRACKER, "rule.md", "doc.md", "en") == whole
+
+    def test_a_missing_document_is_none(self, tmp_path, monkeypatch):
+        _template_tree(tmp_path, monkeypatch, {})
+        assert bootstrap.tracker_text(FAKE_TRACKER, "rule.md", "doc.md", "en") is None
+
+    @pytest.mark.parametrize("tracker", sorted(bootstrap.TRACKERS))
+    @pytest.mark.parametrize("lang", ["en", "ru"])
+    def test_every_shipped_slot_is_filled(self, tracker, lang):
+        """Each document with a common template assembles with nothing left
+        over; one without it is the tracker's whole file and is not checked."""
+        entry = bootstrap.TRACKERS[tracker]
+        for part, doc in (("rule", entry.rule_doc), ("executor", entry.executor_doc),
+                          ("claude_md_section", entry.claude_md_doc)):
+            if not bootstrap.common_template(doc, lang).exists():
+                continue
+            text = _tracker_doc(tracker, part, lang)
+            assert "{{" not in text and "<!-- piece:" not in text, f"{tracker}/{lang}/{doc}"
+
+    def test_the_entries_name_their_common_documents(self):
+        for entry in bootstrap.TRACKERS.values():
+            assert (entry.rule_doc, entry.executor_doc, entry.claude_md_doc) == (
+                "workflow.md", "executor.md", "CLAUDE-section.md")
 
 
 # ============================================================================
@@ -5879,8 +5999,8 @@ class TestTrackerChoice:
     @pytest.mark.parametrize("lang", ["en", "ru"])
     def test_youtrack_ships_what_its_entry_names(self, lang):
         yt = bootstrap.TRACKERS["youtrack"]
-        assert bootstrap.tracker_template(yt, yt.rule, lang).is_file()
-        assert bootstrap.tracker_template(yt, yt.claude_md_section, lang).is_file()
+        for part in ("rule", "executor", "claude_md_section"):
+            assert _tracker_doc("youtrack", part, lang)
 
     def test_youtrack_installs_its_rule_and_settings_without_bd(self, tmp_path, monkeypatch):
         assert _run_yt(tmp_path, monkeypatch) == 0

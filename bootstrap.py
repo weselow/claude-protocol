@@ -1426,6 +1426,11 @@ class BeadsTracker:
     # switch of trackers replaces it and leave_tracker has nothing to remove.
     executor = "executor.md"
     claude_md_section = "CLAUDE-section.md"
+    # The common template each of them is assembled from, when there is one
+    # (templates/trackers/common/<lang>/<doc>); see tracker_text.
+    rule_doc = "workflow.md"
+    executor_doc = "executor.md"
+    claude_md_doc = "CLAUDE-section.md"
     # Stays where the plugin finds it: hook-utils.cjs loads the adapter from
     # beside itself. Skills are shared by every tracker (bead-review included).
     hook = "tracker-beads.cjs"
@@ -1476,6 +1481,9 @@ class YoutrackTracker:
     rule = "youtrack-workflow.md"
     executor = "executor.md"
     claude_md_section = "CLAUDE-section.md"
+    rule_doc = "workflow.md"
+    executor_doc = "executor.md"
+    claude_md_doc = "CLAUDE-section.md"
     hook = "tracker-youtrack.cjs"
     data_dir = None
     installs = "the YouTrack settings"
@@ -1573,6 +1581,74 @@ def tracker_template(tracker, name: str, lang: str) -> Path:
     return path if path.exists() else TRACKERS_DIR / tracker.name / "en" / name
 
 
+# A document both trackers share is one common template with {{name}} slots;
+# the tracker's file then holds only its pieces, each opened by a header line.
+TRACKER_COMMON = "common"
+_PIECE_HEADER_RE = re.compile(r"^<!-- piece: ([\w.-]+) -->(?:\r?\n|\Z)", re.MULTILINE)
+_SLOT_RE = re.compile(r"\{\{([\w.-]+)\}\}")
+_SLOT_LINE_RE = re.compile(r"^\{\{([\w.-]+)\}\}(?:\r?\n|\Z)", re.MULTILINE)
+
+
+class TemplateError(ValueError):
+    """A tracker template that does not assemble: a packaging mistake."""
+
+
+def common_template(doc: str, lang: str) -> Path:
+    """The common template of a document, English when untranslated."""
+    path = TRACKERS_DIR / TRACKER_COMMON / lang / doc
+    return path if path.exists() else TRACKERS_DIR / TRACKER_COMMON / "en" / doc
+
+
+def parse_pieces(text: str, source) -> dict:
+    """A pieces file as {name: text}; a piece runs to the next header."""
+    parts = _PIECE_HEADER_RE.split(text)
+    if parts[0]:
+        raise TemplateError(f"{source}: text before the first '<!-- piece: ... -->' header")
+    pieces = {}
+    for name, body in zip(parts[1::2], parts[2::2]):
+        if name in pieces:
+            raise TemplateError(f"{source}: piece '{name}' is defined twice")
+        pieces[name] = body
+    return pieces
+
+
+def _without_last_newline(text: str) -> str:
+    for end in ("\r\n", "\n"):
+        if text.endswith(end):
+            return text[:-len(end)]
+    return text
+
+
+def assemble_template(common: str, pieces: dict, source) -> str:
+    """The common text with every slot replaced by its piece. A line that is
+    only a slot whose piece is empty goes, newline and all."""
+    slots = set(_SLOT_RE.findall(common))
+    missing, spare = sorted(slots - pieces.keys()), sorted(pieces.keys() - slots)
+    if missing:
+        raise TemplateError(f"{source}: no piece for the slot {{{{{missing[0]}}}}}")
+    if spare:
+        raise TemplateError(f"{source}: piece '{spare[0]}' has no slot in the common template")
+    texts = {name: _without_last_newline(body) for name, body in pieces.items()}
+    common = _SLOT_LINE_RE.sub(lambda m: m.group(0) if texts[m[1]] else "", common)
+    return _SLOT_RE.sub(lambda m: texts[m[1]], common)
+
+
+def tracker_text(tracker, name: str, doc: str, lang: str) -> str | None:
+    """The text of a tracker's file (name) as installed, before render().
+
+    With a common template for doc the file holds pieces and is assembled;
+    without one it is the whole text. None: the tracker ships no such file.
+    Line endings stay as the files have them.
+    """
+    src = tracker_template(tracker, name, lang)
+    common = common_template(doc, lang)
+    if not common.exists():
+        return read_verbatim(src) if src.exists() else None
+    if not src.exists():
+        raise TemplateError(f"{src}: missing, the common template {common} needs its pieces")
+    return assemble_template(read_verbatim(common), parse_pieces(read_verbatim(src), src), src)
+
+
 def _protocol_settings_path(project_dir: Path) -> Path:
     return project_dir / ".claude" / PROTOCOL_SETTINGS
 
@@ -1656,13 +1732,13 @@ def copy_rules_and_skills(with_rules: bool, lang: str,
     # and its executor.md. Every translation of executor.md keeps the
     # completion-report strings verbatim (`BEAD {ID} COMPLETE`, `Worktree:`,
     # `Checklist:`) because validate-completion.cjs matches on them.
-    rule_src = tracker_template(tracker, tracker.rule, lang)
-    if rule_src.exists():
-        installer.install(f"rules/{tracker.rule}", tracker.render(read_verbatim(rule_src)))
-    # The executor's part of the workflow, where the completion report lives.
-    executor_src = tracker_template(tracker, tracker.executor, lang)
-    if executor_src.exists():
-        installer.install(tracker.executor, tracker.render(read_verbatim(executor_src)))
+    # executor.md is the executor's part of the workflow, where the
+    # completion report lives.
+    for dest, name, doc in ((f"rules/{tracker.rule}", tracker.rule, tracker.rule_doc),
+                            (tracker.executor, tracker.executor, tracker.executor_doc)):
+        text = tracker_text(tracker, name, doc, lang)
+        if text is not None:
+            installer.install(dest, tracker.render(text))
 
     # Optional dev rules (from language-specific directory)
     if with_rules:
@@ -2089,8 +2165,10 @@ def claude_md_template(lang: str, tracker) -> str | None:
         src = TEMPLATES_DIR / "CLAUDE.md"
     if not src.exists():
         return None
-    section = tracker.render(
-        read_verbatim(tracker_template(tracker, tracker.claude_md_section, lang)))
+    section = tracker_text(tracker, tracker.claude_md_section, tracker.claude_md_doc, lang)
+    if section is None:
+        raise TemplateError(f"{tracker.name}: no {tracker.claude_md_section}")
+    section = tracker.render(section)
     return _TRACKER_SLOT_RE.sub(lambda _: section, read_verbatim(src), count=1)
 
 
