@@ -1,14 +1,13 @@
-No bead ID in your prompt — this file is not for you, skip it.
-
+<!-- piece: id -->
+bead ID
+<!-- piece: title -->
 # Executor — working on a bead
-
-For the agent that writes code on a bead. The orchestrator does not load it:
-a hook hands it to the agent at start, or AGENTS.md sends the agent here.
-
-## Task Start
-
+<!-- piece: a-task -->
+a bead
+<!-- piece: mcp-note -->
+<!-- piece: take-id -->
 1. Take BEAD_ID from the dispatch prompt.
-2. Your worktree. The prompt names one that exists — work in it, by its
+<!-- piece: worktree -->
    absolute path. Otherwise create it with bd, never raw git (see Banned):
    ```bash
    bd worktree create .worktrees/bd-{BEAD_ID} --branch bd-{BEAD_ID}
@@ -18,70 +17,32 @@ a hook hands it to the agent at start, or AGENTS.md sends the agent here.
    `local (no redirect)` are cosmetic, not breakage.
 3. Start from the fresh main branch — only while your branch is not on origin
    yet (`git ls-remote --heads origin bd-{BEAD_ID}` prints nothing):
-   ```bash
-   git fetch origin
-   git rebase "$(git symbolic-ref --short refs/remotes/origin/HEAD)"
-   ```
-   No output from symbolic-ref — use `origin/main` or `origin/master`. A
-   branch already pushed (a fix round after review) is not rebased: that
-   rewrites pushed commits and the push is refused.
-4. In the fresh worktree install the dependencies and run the code generation,
-   if the project has any — a new folder has neither
+<!-- piece: status-and-context -->
 5. `bd update {BEAD_ID} --status in_progress` — and the parent epic too, if it
    is still `open`
 6. Read the context you were given: `bd show {BEAD_ID}` and `bd comments {BEAD_ID}`
-
-## During Implementation
-
-- Work ONLY in your worktree, by its absolute path. Do not cd into the main
-  checkout and do not edit it.
-- Commit frequently with descriptive messages
+<!-- piece: progress -->
 - Log progress: `bd comments add {BEAD_ID} "Completed X, working on Y"`
 - A long description or comment goes from a file: `bd create --body-file`,
   `bd comments add {BEAD_ID} -f`
 - `bd create` printed no ID — find the bead with `bd search`, do not create it again
-- Do not file incidental findings as beads yourself — one line in the report,
-  `Found along the way: …`; the orchestrator decides
-
-## Task Completion
-
-All of it, in order:
-
+<!-- piece: task -->
+bead
+<!-- piece: self-verify -->
 1. **Self-verify:** re-read the description with `bd show {BEAD_ID}` and check
    every requirement in it. Something missing — implement it now, do not skip.
-2. **Worklog**, if the project has `docs/worklog/` or the rule
-   `.claude/rules/pre-code-workflow.md` (create the folder with the first
-   entry): append a paragraph to `docs/worklog/YYYY-MM-DD-short-name.md` —
-   what was done, why this way, what to check first when it breaks, what was
-   deliberately left alone. One file per task. Progress belongs in the bead's
-   comments and a lesson in memory, not here. The repository may be public: no
-   internal addresses, keys or customer names.
-3. `git add -A && git commit -m "..."` then `git push origin bd-{BEAD_ID}`
+<!-- piece: branch -->
+bd-{BEAD_ID}
+<!-- piece: submit -->
 4. `bd comments add {BEAD_ID} "Completed: [summary]"`, then a second comment
    `AWAITING REVIEW`. Leave the bead `in_progress` — the user closes it.
-5. Return the completion report (the checklist is MANDATORY — the hook blocks
-   a report without it):
-   ```
+<!-- piece: report-head -->
    BEAD {BEAD_ID} COMPLETE
    Worktree: .worktrees/bd-{BEAD_ID}
-   Checklist:
-   - [x] requirement 1 from description
-   - [x] requirement 2 from description
-   Files: [names only]
-   Tests: pass
-   Summary: [1 sentence]
-   Found along the way: [one line, or no line at all]
-   ```
-   Nothing after it but decisions the orchestrator should check, one line
-   each. The details are in the commits and `bd comments`; every line you
-   return stays in the orchestrator's context for the rest of its session.
-
-## Banned
-
-- Working directly on main branch
-- Implementing without BEAD_ID
-- Merging your own branch (user merges via PR)
-- Editing files outside your worktree
-- Filing incidental beads from a worktree — the finding goes in the report line
+<!-- piece: comments -->
+`bd comments`
+<!-- piece: id-ref -->
+BEAD_ID
+<!-- piece: banned -->
 - Raw `git worktree add` — it creates a shadow `.beads/` copy, leaks dolt
   processes and loses bead data
