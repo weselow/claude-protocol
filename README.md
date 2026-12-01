@@ -59,6 +59,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+### v3.12.1 (2026-12-01)
+
 - **`npx claude-protocol` starts on Linux and macOS again** — since v3.8.0 `scripts/cli.js` had CRLF line endings, so its first line read `#!/usr/bin/env node\r` and `env` answered `'node\r': No such file or directory` (Windows was not affected: npm's wrapper reads the first line itself). The file is LF now. `package.json` names the bin as `scripts/cli.js` and the repository as `git+https://….git`, the way npm keeps them, so publishing no longer warns that the bin "was invalid and removed".
 
 ### v3.12.0 (2026-12-01)
