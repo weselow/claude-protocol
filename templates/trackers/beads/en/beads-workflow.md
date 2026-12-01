@@ -4,8 +4,8 @@
 
 Context gets compacted. Sessions restart. Beads persist.
 
-This rule is the workflow, not a bd tutorial — `bd prime` prints the command
-reference at session start, and `bd <cmd> --help` covers the rest.
+This rule is the workflow, not a bd tutorial — commands are in
+`bd <cmd> --help`.
 
 ### When to create a bead
 
@@ -44,8 +44,9 @@ Never leave it silent: either the change is in a commit, or there is a bead.
 **Stop signal:** about to file a third incidental bead during one task — stop.
 Two of the three were probably meant to be done on the spot.
 
-**Not a bead:** a quick fix the user approved (<10 lines, feature branch), and
-research or discussion with no code changes planned.
+**Not a bead:** a quick fix the user approved (<10 lines, on a branch off main
+— `git checkout -b quick-fix-...`, never on main), and research or discussion
+with no code changes planned.
 
 ### After planning — size check, then create beads
 
@@ -57,7 +58,9 @@ Plan finalized and confirmed, BEFORE implementation:
 - >50 lines estimated → consider splitting
 - Otherwise → one bead
 
-Rule of thumb: 1 bead = 1 PR = 1 reviewable diff. Then `bd list` to confirm the
+Rule of thumb: 1 bead = 1 PR = 1 reviewable diff = 1 agent. A task with a new
+page, shared code, a merge flow and a mobile layout is an epic of 3–4 beads,
+never one agent for all of it. Then `bd list` to confirm the
 plan now lives in beads and not just in context, and `bd ready` → dispatch.
 
 ### Status discipline
@@ -78,8 +81,7 @@ not in the orchestrator's context.
 
 - Working directly on main branch
 - Merging a bead's branch yourself (user merges via PR)
-- Raw `git worktree add` — it creates a shadow `.beads/` copy, leaks dolt
-  processes and loses bead data. Use `bd worktree create`.
+- Raw `git worktree add` — only `bd worktree create`
 - Removing a worktree after the merge with the shell inside it, or on Windows
   before taking down its junctions with `cmd /c rmdir <link>` (else it deletes
   the main checkout's libraries). `bd worktree remove` does not work on Windows:

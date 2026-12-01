@@ -137,7 +137,7 @@ const WORKTREE_ADD_REASON =
   'git worktree add is blocked — use `bd worktree create` instead.\n\n' +
   'Raw `git worktree add` creates a shadow .beads/ copy (process leak, data loss).\n' +
   'For removing worktrees, raw `git worktree remove` is allowed ' +
-  '(bd worktree remove is broken on Windows, see u51).';
+  '(bd worktree remove does not work on Windows).';
 
 /** bd validation: descriptions on create, epic integrity on close. */
 function checkBd(segment, args) {

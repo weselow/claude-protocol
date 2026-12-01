@@ -243,7 +243,8 @@ class TestSetupGitignore:
         second copy of every one of them appended."""
         gitignore = tmp_path / ".gitignore"
         gitignore.write_text(
-            "\n".join(["/.worktrees/", "/.claude/.upgrades/", "issues.jsonl", ""])
+            "\n".join(["/.worktrees/", "/.claude/.upgrades/", "issues.jsonl",
+                       "/.claude/settings.local.json", ""])
         )
 
         setup_gitignore(_installer(tmp_path))
@@ -312,6 +313,20 @@ class TestSetupGitignore:
 
         content = (tmp_path / ".gitignore").read_text()
         assert content.count(".claude/.upgrades/") == 1
+
+    def test_ignores_local_settings(self, tmp_path, capsys):
+        """bootstrap writes .claude/settings.local.json itself (Claude Code adds
+        the ignore entry only for a file it creates). Committed, its
+        claudeMdExcludes for .worktrees reaches every worktree, and a session
+        started inside one loads no rules."""
+        gitignore = tmp_path / ".gitignore"
+        gitignore.write_text("node_modules/\n")
+
+        setup_gitignore(_installer(tmp_path))
+        setup_gitignore(_installer(tmp_path))
+
+        lines = gitignore.read_text().splitlines()
+        assert lines.count(".claude/settings.local.json") == 1
 
 
 # ============================================================================
@@ -2439,7 +2454,7 @@ class TestClaudeMdSpans:
 
     def test_the_shipped_template_carries_the_markers(self):
         region = _template_region()
-        assert "## Your Identity" in region and "## Agents" in region
+        assert "## Your Identity" in region and "## Project memory" in region
         assert "## Project Overview" not in region, "the user's own section is inside ours"
         assert "## Current State" not in region, "the user's own section is inside ours"
 
@@ -4134,6 +4149,63 @@ def _local_settings(project):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+class TestWorktreeRulesExcluded:
+    """A session that reads a file in .worktrees/<task> loads that copy's
+    CLAUDE.md and rules a second time. claudeMdExcludes stops it, from
+    settings.local.json: a committed setting travels into every worktree, and a
+    session started inside one then loads no rules at all (measured)."""
+
+    def test_the_pattern_goes_into_the_local_settings(self, tmp_path):
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        assert _local_settings(tmp_path)["claudeMdExcludes"] == ["**/.worktrees/**"]
+
+    def test_not_into_the_committed_settings(self):
+        template = json.loads(read_verbatim(TEMPLATES_DIR / "settings.json"))
+        assert "claudeMdExcludes" not in template
+
+    def test_your_own_patterns_and_settings_stay(self, tmp_path):
+        write_verbatim(tmp_path / ".claude" / "settings.local.json",
+                       json.dumps({"claudeMdExcludes": ["**/vendor/**"],
+                                   "autoMemoryDirectory": "x"}))
+
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        data = _local_settings(tmp_path)
+        assert data["claudeMdExcludes"] == ["**/vendor/**", "**/.worktrees/**"]
+        assert data["autoMemoryDirectory"] == "x"
+
+    def test_a_second_run_adds_nothing(self, tmp_path):
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        assert _local_settings(tmp_path)["claudeMdExcludes"] == ["**/.worktrees/**"]
+
+    def test_dry_run_writes_nothing(self, tmp_path):
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=True)
+
+        assert not (tmp_path / ".claude" / "settings.local.json").exists()
+
+    def test_an_unreadable_file_is_not_touched(self, tmp_path, capsys):
+        path = tmp_path / ".claude" / "settings.local.json"
+        write_verbatim(path, "{ not json")
+
+        bootstrap.exclude_worktree_rules(tmp_path, dry_run=False)
+
+        assert read_verbatim(path) == "{ not json"
+        assert "by hand" in capsys.readouterr().out
+
+    def test_the_install_sets_it(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(bootstrap, "install_beads", lambda pd, *a, **kw: True)
+        monkeypatch.setattr(bootstrap, "run_bd_doctor", lambda pd: None)
+        bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=True,
+            lang="en", force=False, upgrade=False, dry_run=False,
+        )
+
+        assert "**/.worktrees/**" in _local_settings(tmp_path)["claudeMdExcludes"]
+
+
 class TestProjectMemorySetting:
     def test_points_auto_memory_at_the_project(self, tmp_path):
         bootstrap.setup_project_memory(tmp_path, dry_run=False)
@@ -5668,8 +5740,8 @@ class TestMarkedBlockHelpers:
 # The assembled CLAUDE.md as it shipped before the tracker section moved out
 # (LF endings). Change it on purpose, together with the wording.
 CLAUDE_MD_SHA256 = {
-    "en": "746574558414b46122e8ca14ef630e1f6bf704be0747d6becb1c9b29478fe751",
-    "ru": "d56832bedf329ef1280b4fa2eadc959a5cb4a51feb9cd6b193eb93e1e7cceae3",
+    "en": "920d38df04748fa07f862ea9dc995ea94390ea99a512f2f1fa3a26349ff8ffbb",
+    "ru": "83fca1b58e672f9e4952c28d23fe7b4642bbd7ceda808d01a5231ee72227398f",
 }
 
 
