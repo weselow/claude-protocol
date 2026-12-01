@@ -167,8 +167,15 @@ const NO_CWD_SEARCH = 'NoDefaultCurrentDirectoryInExePath';
 // What settle answers for a command that was not sent to cmd.exe.
 const REFUSED = Object.freeze({ error: new Error('not safe to pass through cmd.exe'), stdout: null });
 
-// taskkill answers in about 150 ms; this is for a machine under load.
-const TASKKILL_TIMEOUT_MS = 3000;
+// taskkill answers in about 350 ms on a quiet machine, and took up to 2.9 s
+// with three full test runs side by side. Cut off at this limit it leaves the
+// program behind a .cmd wrapper running for good — nothing tries again, and
+// its parent is stopped right after. So the limit is only a backstop against
+// a taskkill that never answers, not an estimate of how long it takes. One
+// command at its 10 s default then ends within 25 s. Several stopped one
+// after another add up only when taskkill hangs outright: rare, and still
+// better than a program left running for good.
+const TASKKILL_TIMEOUT_MS = 15000;
 
 // How long settleSync waits for its worker beyond the command's own limit:
 // long enough for the worker to start and for taskkill to finish.
@@ -479,7 +486,7 @@ function stopTree(child) {
     // 128 is "not found": the program finished just as its time ran out.
     if (err.status === 128) return;
     logError('hook-utils', `taskkill could not stop the process tree of ${child.spawnfile} `
-      + `(pid ${child.pid}): ${err.message}`);
+      + `(pid ${child.pid}), what it started may still be running: ${err.message}`);
   }
 }
 

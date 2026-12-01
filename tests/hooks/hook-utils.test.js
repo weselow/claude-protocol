@@ -492,6 +492,43 @@ describe('execCommand argument passing', () => {
     }
   });
 
+  // taskkill answers in a few hundred ms on a quiet machine, and took up to
+  // 2.9 s with three full test runs side by side. Cut off at its own limit, it
+  // leaves the program behind the wrapper running for good: nothing tries
+  // again, and cmd.exe, the program's parent, is gone right after. A taskkill
+  // as slow as that is stood in for here, so the test does not depend on load.
+  // What it checks is that the limit stands above such a slow taskkill.
+  it('stops the program behind a .cmd wrapper even when taskkill is slow', async ({ skip }) => {
+    skip(!onWindows, ONLY_WINDOWS);
+    const tool = hangingWrapper('cp-hang-slow-kill');
+    const script = `const cp = require('child_process');
+const realExecFileSync = cp.execFileSync;
+cp.execFileSync = function (file, args, options) {
+  if (/taskkill\\.exe$/i.test(file)) {
+    const late = 4000;
+    const limit = options && options.timeout > 0 ? options.timeout : Infinity;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(late, limit));
+    if (late >= limit) throw Object.assign(new Error('spawnSync taskkill.exe ETIMEDOUT'), { code: 'ETIMEDOUT' });
+  }
+  return realExecFileSync.apply(this, arguments);
+};
+const u = require(${JSON.stringify(utilsPath)});
+u.execCommandAsync('cp-hang-slow-kill', [], ${JSON.stringify(tool.opts)})
+  .then((answer) => process.stdout.write(JSON.stringify(answer)));`;
+    let pid = null;
+    try {
+      const result = spawnSync(process.execPath, ['-e', script], {
+        env: { ...process.env, CLAUDE_PROJECT_DIR: tool.dir }, encoding: 'utf8', timeout: 30000,
+      });
+      expect(result.stdout, result.stderr).toBe('null');
+      pid = tool.pid();
+      expect(pid, 'the program never started, so nothing was tested').not.toBeNull();
+      expect(await goneWithin(pid, 3000)).toBe(true);
+    } finally {
+      reap(pid || tool.pid());
+    }
+  }, 30000);
+
   it('writes nothing to stderr — no DEP0190 deprecation noise', () => {
     const script = `require(${JSON.stringify(utilsPath)}).execCommand('git', ['--version']);`;
     const res = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' });
