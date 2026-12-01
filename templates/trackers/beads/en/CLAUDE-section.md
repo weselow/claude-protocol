@@ -16,9 +16,8 @@ land; `bd close {EPIC_ID}` when all are merged.
 <!-- piece: review_status -->
 AWAITING REVIEW
 <!-- piece: merge -->
-When they ask you to, these
-are two separate commands, never chained: close only after the merge has gone
-through.
+these are two separate commands, never chained: close only after the merge
+has gone through.
 <!-- piece: followup -->
 Closed beads stay closed. For follow-up:
 

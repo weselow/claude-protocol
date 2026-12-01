@@ -28,7 +28,8 @@ files there — `git -C <worktree> ...`, `git show <branch>:<file>`. A file
 read there loads that copy's rules all over again (20–100 thousand
 characters), and a shell left inside keeps the folder from being removed.
 
-**Merge and close** — the user merges and closes. {{merge}}
+**Merge and close** — the user merges and closes. When they ask you to,
+{{merge}}
 
 ## Bug Fixes & Follow-Up
 

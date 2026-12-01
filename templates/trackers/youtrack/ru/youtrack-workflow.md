@@ -41,12 +41,10 @@ YouTrack принимает значения полей по английски�
   на эпик; порядок между детьми — `link_issues`:
   `targetIssueId: {LATER}, linkType: "depends on", issueToLinkId: {EARLIER}`
   — в `targetIssueId` та задача, что ждёт, в `issueToLinkId` та, которую ждут
-<!-- piece: rule_of_thumb -->
-Ориентир: 1 задача = 1 PR = 1 обозримый набор правок = 1 агент. Задача, где
-есть новая страница, общий код, слияние версий и вид на телефоне, — эпик из 3–4
-задач, никогда не один агент на всё. Дальше `search_issues` с
-`project: {YOUTRACK_PROJECT} #Unresolved` — убедиться, что план теперь живёт
-в YouTrack, а не только в контексте. Детей, готовых к раздаче, даёт запрос
+<!-- piece: plan_check -->
+Дальше `search_issues` с `project: {YOUTRACK_PROJECT} #Unresolved` — убедиться,
+что план теперь живёт в YouTrack, а не только в контексте. Детей, готовых
+к раздаче, даёт запрос
 `project: {YOUTRACK_PROJECT} #Unresolved has: -{depends on}`. Задача, у которой
 все зависимости уже закрыты, связь сохраняет и сюда не попадёт — таких проверь
 вручную.

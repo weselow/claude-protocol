@@ -10,7 +10,8 @@ a hook hands it to the agent at start, or AGENTS.md sends the agent here.
 
 {{take-id}}
 2. Your worktree. The prompt names one that exists — work in it, by its
-{{worktree}}
+   absolute path{{worktree}}
+{{fresh-start}}
    ```bash
    git fetch origin
    git rebase "$(git symbolic-ref --short refs/remotes/origin/HEAD)"

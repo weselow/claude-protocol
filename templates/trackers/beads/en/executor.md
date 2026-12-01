@@ -8,13 +8,14 @@ a bead
 <!-- piece: take-id -->
 1. Take BEAD_ID from the dispatch prompt.
 <!-- piece: worktree -->
-   absolute path. Otherwise create it with bd, never raw git (see Banned):
+. Otherwise create it with bd, never raw git (see Banned):
    ```bash
    bd worktree create .worktrees/bd-{BEAD_ID} --branch bd-{BEAD_ID}
    cd .worktrees/bd-{BEAD_ID}
    ```
    It shares the main repo's database — labels like `none` or
    `local (no redirect)` are cosmetic, not breakage.
+<!-- piece: fresh-start -->
 3. Start from the fresh main branch — only while your branch is not on origin
    yet (`git ls-remote --heads origin bd-{BEAD_ID}` prints nothing):
 <!-- piece: status-and-context -->
