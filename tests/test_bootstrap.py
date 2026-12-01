@@ -5915,6 +5915,26 @@ class TestTrackerPieces:
                          "<!-- piece: extra -->\n<!-- piece: tail -->\n\n")
         assert text == "Top\nBottom .\n"
 
+    def test_a_line_of_only_spaces_and_an_empty_slot_goes(self, tmp_path, monkeypatch):
+        text = _assemble(tmp_path, monkeypatch, "Top\n  {{extra}} \n\t{{more}}\nBottom\n",
+                         "<!-- piece: extra -->\n<!-- piece: more -->\n")
+        assert text == "Top\nBottom\n"
+
+    def test_an_indented_slot_with_a_piece_keeps_its_line(self, tmp_path, monkeypatch):
+        text = _assemble(tmp_path, monkeypatch, "Top\n  {{a}}\nBottom\n",
+                         "<!-- piece: a -->\n- item\n")
+        assert text == "Top\n  - item\nBottom\n"
+
+    def test_an_empty_last_piece_without_a_newline_is_empty(self, tmp_path, monkeypatch):
+        pieces = "<!-- piece: a -->\nx\n<!-- piece: b -->"
+        assert bootstrap.parse_pieces(pieces, "x.md") == {"a": "x\n", "b": ""}
+        assert _assemble(tmp_path, monkeypatch, "{{a}}\n{{b}}\nEnd\n", pieces) == "x\nEnd\n"
+
+    def test_one_slot_twice_is_filled_both_times(self, tmp_path, monkeypatch):
+        text = _assemble(tmp_path, monkeypatch, "{{a}} and {{a}}\n{{e}}\nX {{e}}.\n{{e}}\n",
+                         "<!-- piece: a -->\nv\n<!-- piece: e -->\n")
+        assert text == "v and v\nX .\n"
+
     def test_crlf_files_assemble_byte_for_byte(self, tmp_path, monkeypatch):
         text = _assemble(tmp_path, monkeypatch, "A\r\n{{b}}\r\nC {{d}}\r\n",
                          "<!-- piece: b -->\r\nB1\r\nB2\r\n<!-- piece: d -->\r\nD\r\n")
@@ -5965,6 +5985,8 @@ class TestTrackerPieces:
                 continue
             text = _tracker_doc(tracker, part, lang)
             assert "{{" not in text and "<!-- piece:" not in text, f"{tracker}/{lang}/{doc}"
+            bare_lf = text.replace("\r\n", "").count("\n")
+            assert not ("\r\n" in text and bare_lf), f"{tracker}/{lang}/{doc}: CRLF mixed with LF"
 
     def test_the_entries_name_their_common_documents(self):
         for entry in bootstrap.TRACKERS.values():

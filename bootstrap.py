@@ -1586,7 +1586,7 @@ def tracker_template(tracker, name: str, lang: str) -> Path:
 TRACKER_COMMON = "common"
 _PIECE_HEADER_RE = re.compile(r"^<!-- piece: ([\w.-]+) -->(?:\r?\n|\Z)", re.MULTILINE)
 _SLOT_RE = re.compile(r"\{\{([\w.-]+)\}\}")
-_SLOT_LINE_RE = re.compile(r"^\{\{([\w.-]+)\}\}(?:\r?\n|\Z)", re.MULTILINE)
+_SLOT_LINE_RE = re.compile(r"^[ \t]*\{\{([\w.-]+)\}\}[ \t]*(?:\r?\n|\Z)", re.MULTILINE)
 
 
 class TemplateError(ValueError):
@@ -1621,7 +1621,8 @@ def _without_last_newline(text: str) -> str:
 
 def assemble_template(common: str, pieces: dict, source) -> str:
     """The common text with every slot replaced by its piece. A line that is
-    only a slot whose piece is empty goes, newline and all."""
+    only a slot (spaces and tabs around it allowed) whose piece is empty goes,
+    newline and all."""
     slots = set(_SLOT_RE.findall(common))
     missing, spare = sorted(slots - pieces.keys()), sorted(pieces.keys() - slots)
     if missing:
