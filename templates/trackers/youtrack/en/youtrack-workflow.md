@@ -54,12 +54,11 @@ discussion with no code changes planned.
   `targetIssueId: {LATER}, linkType: "depends on", issueToLinkId: {EARLIER}`
   — `targetIssueId` is the child that waits, `issueToLinkId` the one it waits for
 <!-- piece: plan_check -->
-Then `search_issues` with
-`project: {YOUTRACK_PROJECT} #Unresolved` to confirm the plan now lives in
-YouTrack and not just in context. The children ready to dispatch:
-`project: {YOUTRACK_PROJECT} #Unresolved has: -{depends on}` — an issue whose
-dependencies are all closed still has the link, so it does not show up here;
-check those by hand.
+Then `search_issues` with `project: {YOUTRACK_PROJECT} #Unresolved` to confirm
+the plan now lives in YouTrack and not just in context. The children ready to
+dispatch: `project: {YOUTRACK_PROJECT} #Unresolved has: -{depends on}` — an
+issue whose dependencies are all closed still has the link, so it does not show
+up here; check those by hand.
 <!-- piece: statuses -->
 `Open` → `In Progress` when work starts → `To Verify` when it is submitted
 → `Done`, set by the user after merging the PR. Awaiting review is the state

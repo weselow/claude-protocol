@@ -52,7 +52,8 @@ Plan finalized and confirmed, BEFORE implementation:
 
 Rule of thumb: 1 {{task}} = 1 PR = 1 reviewable diff = 1 agent. A task with a new
 page, shared code, a merge flow and a mobile layout is an epic of 3–4 {{tasks}},
-never one agent for all of it. {{plan_check}}
+never one agent for all of it.
+{{plan_check}}
 
 ### Status discipline
 

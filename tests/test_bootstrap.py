@@ -5743,11 +5743,15 @@ class TestMarkedBlockHelpers:
 # registry existed, byte for byte — an upgrade compares our CLAUDE.md block to
 # the fingerprint it recorded, and a different assembly reads as a user edit.
 
-# The assembled CLAUDE.md as it shipped before the tracker section moved out
-# (LF endings). Change it on purpose, together with the wording.
+# The assembled CLAUDE.md (LF endings), with beads and with YouTrack for the
+# project DEMO. Change a hash on purpose, together with the wording.
 CLAUDE_MD_SHA256 = {
-    "en": "920d38df04748fa07f862ea9dc995ea94390ea99a512f2f1fa3a26349ff8ffbb",
+    "en": "5fd7045492d1a6731232996e3e6f40f5434edcf9911c95907d2a1d30318def5b",
     "ru": "83fca1b58e672f9e4952c28d23fe7b4642bbd7ceda808d01a5231ee72227398f",
+}
+YOUTRACK_CLAUDE_MD_SHA256 = {
+    "en": "a5990b6d595b8efdc44fac3f4180c307c4de3c7ba8ebd90bf5cc43c3e7605840",
+    "ru": "fed99deee32174b8a145d87178789e183a184a5525b9bc12bf9c0839c6b200ed",
 }
 
 
@@ -5766,6 +5770,12 @@ class TestTrackerRegistry:
     def test_the_assembled_claude_md_is_unchanged(self, lang):
         text = bootstrap._lf(bootstrap.claude_md_template(lang, self.BEADS))
         assert content_sha256(text) == "sha256:" + CLAUDE_MD_SHA256[lang]
+
+    @pytest.mark.parametrize("lang", ["en", "ru"])
+    def test_the_assembled_youtrack_claude_md_is_unchanged(self, lang):
+        tracker = bootstrap.YoutrackTracker("https://youtrack.example", "DEMO")
+        text = bootstrap._lf(bootstrap.claude_md_template(lang, tracker))
+        assert content_sha256(text) == "sha256:" + YOUTRACK_CLAUDE_MD_SHA256[lang]
 
     @pytest.mark.parametrize("name", ["CLAUDE.md", "CLAUDE-ru.md"])
     def test_the_claude_md_shell_names_no_tracker_command(self, name):

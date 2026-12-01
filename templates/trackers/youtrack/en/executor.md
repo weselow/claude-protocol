@@ -9,7 +9,7 @@ Every call below is a tool of the YouTrack MCP server (`mcp__youtrack__*`).
 <!-- piece: take-id -->
 1. Take the issue ID (`{YOUTRACK_PROJECT}-123`) from the dispatch prompt.
 <!-- piece: worktree -->
-   absolute path, and go to step 3. Otherwise create it from the fresh main
+, and go to step 3. Otherwise create it from the fresh main
    branch:
    ```bash
    git fetch origin
@@ -18,6 +18,7 @@ Every call below is a tool of the YouTrack MCP server (`mcp__youtrack__*`).
    cd .worktrees/{ID}
    ```
    No output from symbolic-ref — use `origin/main` or `origin/master`.
+<!-- piece: fresh-start -->
 3. A worktree given in the prompt starts from the fresh main branch too — only
    while its branch is not on origin yet (`git ls-remote --heads origin {ID}`
    prints nothing):

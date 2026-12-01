@@ -29,8 +29,8 @@ with no code changes planned.
 - >3 files OR >1 domain (DB + API, backend + frontend) → epic with children
   (`--type epic`, then children with `--parent` and `--deps`)
 <!-- piece: plan_check -->
-Then `bd list` to confirm the
-plan now lives in beads and not just in context, and `bd ready` → dispatch.
+Then `bd list` to confirm the plan now lives in beads and not just in context,
+and `bd ready` → dispatch.
 <!-- piece: statuses -->
 `open` → `in_progress` when work starts → comment `AWAITING REVIEW` when it is
 submitted, **still `in_progress`** → the user closes it after merging the PR.

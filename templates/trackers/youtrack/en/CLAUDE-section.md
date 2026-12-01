@@ -21,7 +21,6 @@ epic to `Done` when all are merged.
 <!-- piece: review_status -->
 To Verify
 <!-- piece: merge -->
-When they ask you to,
 merging the PR and setting the issue `Done` are two separate steps: `Done`
 only after the merge has gone through.
 <!-- piece: followup -->
