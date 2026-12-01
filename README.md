@@ -59,6 +59,8 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 
 ### Unreleased
 
+- **`/claude-protocol:upgrade` for plugin installs** — updating the plugin brings new hooks, agents and skills, but not the rules and the `CLAUDE.md` block in a project. The new command upgrades that project half (`--project-only --upgrade`; `--dry-run` and `--force` pass through) and reports what was updated, what was removed (copies in `.claude/.upgrades/<timestamp>/`) and which edited files kept your version. Both plugin commands end with how to turn on auto-update, which is off by default for third-party marketplaces, and the session-start notice of a newer version names `/claude-protocol:upgrade` as the second step.
+
 ### v3.12.1 (2026-12-01)
 
 - **`npx claude-protocol` starts on Linux and macOS again** — since v3.8.0 `scripts/cli.js` had CRLF line endings, so its first line read `#!/usr/bin/env node\r` and `env` answered `'node\r': No such file or directory` (Windows was not affected: npm's wrapper reads the first line itself). The file is LF now. `package.json` names the bin as `scripts/cli.js` and the repository as `git+https://….git`, the way npm keeps them, so publishing no longer warns that the bin "was invalid and removed".
@@ -517,6 +519,13 @@ Choose the scope when installing: **user** for every project you open,
 stand down in any project that has no `.beads/`, so user scope does not police
 your unrelated repositories.
 
+**Updating takes two steps.** Update the plugin itself in `/plugin` (or let
+auto-update do it, below) — that brings new hooks, agents and skills. Then run
+`/claude-protocol:upgrade` in each project: the rules in `.claude/rules/` and
+the block in `CLAUDE.md` live in the project and change only with that
+command. Files you edited keep your version, with ours saved next to them in
+`.claude/.upgrades/`; `--dry-run` shows what would change first.
+
 **Auto-update is off by default** for a third-party marketplace — the plugin
 stays at the version you installed until you turn it on in `/plugin` →
 **Marketplaces** → **claude-protocol** → **Enable auto-update**. Whether it is
@@ -546,7 +555,7 @@ source ends up supplying the hooks.
 | `--keep-mine` | Keep your version of every file you edited, no questions asked |
 | `--tracker beads\|youtrack` | Task tracker, answered without the question (default: the project's own, else asked, else beads). With `youtrack` also `--youtrack-url URL` and `--youtrack-project ID`; the token is never a flag — set `YOUTRACK_TOKEN` in the environment |
 | `--install-beads` | Install the beads CLI without asking (default: ask, and install nothing when nobody can answer) |
-| `--project-only` | Install only what a plugin cannot carry — beads, rules, CLAUDE.md, project memory (`.memory/`, `settings.local.json`) — and hand hooks, agents and skills over to the plugin. This is what `/claude-protocol:init` runs |
+| `--project-only` | Install only what a plugin cannot carry — beads, rules, CLAUDE.md, project memory (`.memory/`, `settings.local.json`) — and hand hooks, agents and skills over to the plugin. This is what `/claude-protocol:init` and `/claude-protocol:upgrade` run |
 | `--no-agents-md` | Do not keep our block in `AGENTS.md`; an existing block is taken out, the rest of the file stays. Remembered: later upgrades, `--all` included, keep it out |
 | `--agents-md` | Put the `AGENTS.md` block back after `--no-agents-md` |
 | `--shared-memory CHOICE` | Shared memory for every project on this machine, answered without the question: `existing <url>`, `new` (private `<login>/claude-memory` via gh), `local` (folder without git), `never`. Asked once per machine; the answer is kept in `~/.claude/claude-protocol.json` |

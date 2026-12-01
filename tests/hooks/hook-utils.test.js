@@ -881,6 +881,11 @@ describe('updateNotice', () => {
     expect(lines).toContain('/plugin');
     expect(lines).toContain('off by default');
   });
+
+  it('tells a plugin install to bring the project up to date as well', () => {
+    expect(updateNotice('3.6.0', '3.7.0', true).join('\n'))
+      .toContain('/claude-protocol:upgrade');
+  });
 });
 
 // ---------------------------------------------------------------------------

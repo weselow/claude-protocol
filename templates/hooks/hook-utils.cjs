@@ -554,14 +554,13 @@ function readOwnVersion() {
  */
 function updateNotice(current, latest, fromPlugin) {
   if (!versionBelow(current, latest)) return null;
-  return [
-    `claude-protocol ${current} is behind ${latest}.`,
-    fromPlugin
-      ? '   Update it in /plugin → Marketplaces → claude-protocol. Auto-update is'
-        + ' off by default for third-party marketplaces — turn it on there too.'
-      : '   Update it with: npx claude-protocol@latest upgrade',
-    '',
-  ];
+  const how = fromPlugin
+    ? ['   Update it in /plugin → Marketplaces → claude-protocol. Auto-update is'
+        + ' off by default for third-party marketplaces — turn it on there too.',
+      '   Then run /claude-protocol:upgrade to bring the rules and CLAUDE.md in'
+        + ' this project up to date.']
+    : ['   Update it with: npx claude-protocol@latest upgrade'];
+  return [`claude-protocol ${current} is behind ${latest}.`, ...how, ''];
 }
 
 // ---------------------------------------------------------------------------

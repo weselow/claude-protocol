@@ -3399,6 +3399,28 @@ class TestPluginManifests:
             assert (REPO_ROOT / path).resolve() != standard, \
                 "plugin.json declares the hooks file Claude Code already loads"
 
+    def test_the_manifest_lists_both_commands(self):
+        declared = _read_json(PLUGIN_DIR / "plugin.json")["commands"]
+
+        assert "./commands/init.md" in declared
+        assert "./commands/upgrade.md" in declared
+
+    def test_the_upgrade_command_runs_the_project_half(self):
+        """Updating the plugin leaves the rules and the CLAUDE.md block in the
+        project as they were; this command is what brings them up."""
+        text = (REPO_ROOT / "commands" / "upgrade.md").read_text(encoding="utf-8")
+
+        assert "bootstrap.py" in text
+        assert "--project-only" in text
+        assert "--upgrade" in text
+        assert "$ARGUMENTS" in text
+
+    @pytest.mark.parametrize("name", ["init.md", "upgrade.md"])
+    def test_each_command_says_how_to_turn_on_auto_update(self, name):
+        text = (REPO_ROOT / "commands" / name).read_text(encoding="utf-8")
+
+        assert "Enable auto-update" in text
+
     def test_the_manifest_lists_every_agent_we_ship(self):
         """`claude plugin validate` rejects a directory here, so agents are
         listed one file at a time — and a new agent is then one edit away from
