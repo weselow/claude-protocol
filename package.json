@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/weselow/claude-protocol"
+    "url": "git+https://github.com/weselow/claude-protocol.git"
   },
   "keywords": [
     "claude",
@@ -31,7 +31,7 @@
     "test:py": "python -m pytest tests/test_bootstrap.py -v"
   },
   "bin": {
-    "claude-protocol": "./scripts/cli.js"
+    "claude-protocol": "scripts/cli.js"
   },
   "devDependencies": {
     "vitest": "^4.0.18"

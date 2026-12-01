@@ -72,3 +72,10 @@ jobs:
       - run: python -m pip install pytest
 
       - run: python -m pytest tests/test_bootstrap.py -v -rs
+
+      # npx on Linux and macOS runs the bin directly, through its first line
+      # (#!/usr/bin/env node). A CRLF there makes env look for 'node\r' while
+      # every test above still passes, and Windows never shows it.
+      - name: Run the CLI the way npx does on Linux
+        if: runner.os == 'Linux'
+        run: ./scripts/cli.js --help

@@ -3357,6 +3357,24 @@ class TestPluginManifests:
         assert market["metadata"]["version"] == pkg
         assert market["plugins"][0]["version"] == pkg
 
+    def test_package_json_is_what_npm_pkg_fix_would_leave(self):
+        """npm publish rewrites "./scripts/cli.js" and repository.url on the
+        fly and warns that the bin "was invalid and removed"; written the way
+        npm keeps them, the package publishes as it is in git."""
+        pkg = _read_json(REPO_ROOT / "package.json")
+
+        assert pkg["repository"]["url"].startswith("git+")
+        assert pkg["repository"]["url"].endswith(".git")
+        for name, path in pkg["bin"].items():
+            assert not path.startswith("./"), f"bin {name}: npm drops the './'"
+            assert (REPO_ROOT / path).is_file(), f"bin {name}: {path} is not there"
+
+    def test_the_cli_has_no_carriage_returns(self):
+        """With CRLF the shebang reads 'node\\r': on Linux and macOS npx runs
+        the file directly and env answers "env: 'node\\r': No such file or
+        directory". Windows hides it, npm's wrapper parses the shebang itself."""
+        assert b"\r" not in (REPO_ROOT / "scripts" / "cli.js").read_bytes()
+
     @pytest.mark.parametrize("key", ["agents", "commands", "skills"])
     def test_every_declared_path_exists(self, key):
         declared = _read_json(PLUGIN_DIR / "plugin.json")[key]
