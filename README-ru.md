@@ -19,7 +19,7 @@ npx claude-protocol init --lang ru
 ```
 /plugin marketplace add weselow/claude-protocol
 /plugin install claude-protocol@claude-protocol
-/claude-protocol:init
+/claude-protocol:init [--lang ru]
 ```
 
 <br>
