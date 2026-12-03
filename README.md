@@ -19,7 +19,17 @@ or inside Claude Code from marketplace:
 ```
 /plugin marketplace add weselow/claude-protocol
 /plugin install claude-protocol@claude-protocol
-/claude-protocol:init [--lang ru]
+/claude-protocol:init
+/claude-protocol:project-discovery
+```
+
+Without flags the installer asks what it needs: the language, the task tracker
+and shared memory. Flags answer ahead of time:
+
+```
+/claude-protocol:init --lang ru
+/claude-protocol:init --tracker youtrack --youtrack-url https://youtrack.example.com --youtrack-project ABC
+/claude-protocol:init --shared-memory new
 ```
 
 <br>
@@ -58,6 +68,11 @@ v3 is a ground-up rewrite. Different architecture, different philosophy. See [de
 ## What Changed in v3
 
 ### Unreleased
+
+- **`/claude-protocol:init` asks before it runs** — the bootstrap cannot ask anything from inside Claude Code, so the command now looks at its flags and the project first and asks what is still unknown in one window: the language (a new project without `--lang`), the task tracker (beads or YouTrack, then the server address and the project code) and shared memory (once per computer, with what it is and what each choice means). It then runs the bootstrap with those answers as flags and shows the full command it ran. After a successful install it offers to study the project with `/claude-protocol:project-discovery` and runs it on "yes".
+- **Terminal install asks the language too** — `npx claude-protocol init` without `--lang` on a new project asks English or Russian first, and the questions after it — the task tracker and shared memory — come in that language, each with a short note on what the choice means. The shared-memory question now explains the two levels of memory and each option.
+- **The right skill name after a plugin install** — the "Next steps" at the end of `/claude-protocol:init` name `/claude-protocol:project-discovery`, the name the plugin gives the skill, not `/project-discovery`.
+- **README** — the install commands show the project-discovery step and the flags for language, YouTrack and shared memory.
 
 ### v3.13.0 (2026-12-01)
 
@@ -461,7 +476,7 @@ What keeps them in reach:
 
 ### Project discovery
 
-After installation, run `/project-discovery` in Claude Code. It scans your codebase and writes `.claude/rules/project-conventions.md` with:
+After installation, run `/project-discovery` in Claude Code (`/claude-protocol:project-discovery` with the plugin; `/claude-protocol:init` offers to run it for you). It scans your codebase and writes `.claude/rules/project-conventions.md` with:
 
 - Tech stack and frameworks detected
 - Naming conventions and patterns
@@ -513,7 +528,21 @@ the block in `CLAUDE.md` and project memory (`.memory/` and
 /plugin marketplace add weselow/claude-protocol
 /plugin install claude-protocol@claude-protocol
 /claude-protocol:init
+/claude-protocol:project-discovery
 ```
+
+`/claude-protocol:init` with no flags asks, before it installs anything, what
+it cannot find in the project: the language, the task tracker (for YouTrack,
+also its address and project code) and shared memory (once per computer). It
+then shows the full command it ran. The same answers as flags:
+
+```
+/claude-protocol:init --lang ru --tracker youtrack --youtrack-url https://youtrack.example.com --youtrack-project ABC --shared-memory new
+```
+
+After the install it offers to run `/claude-protocol:project-discovery`,
+which studies the code and writes the project's rules; "later" is fine — run
+it whenever you like.
 
 Choose the scope when installing: **user** for every project you open,
 **project** to share it with everyone on the repository through

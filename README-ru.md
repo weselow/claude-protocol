@@ -19,7 +19,17 @@ npx claude-protocol init --lang ru
 ```
 /plugin marketplace add weselow/claude-protocol
 /plugin install claude-protocol@claude-protocol
-/claude-protocol:init [--lang ru]
+/claude-protocol:init
+/claude-protocol:project-discovery
+```
+
+Без флагов установщик сам спросит, что ему нужно: язык, трекер задач и общую
+память. Флаги отвечают заранее:
+
+```
+/claude-protocol:init --lang ru
+/claude-protocol:init --tracker youtrack --youtrack-url https://youtrack.example.com --youtrack-project ABC
+/claude-protocol:init --shared-memory new
 ```
 
 <br>
@@ -58,6 +68,11 @@ v3 — это переписывание с нуля. Другая архите�
 ## Что изменилось в v3
 
 ### Не выпущено
+
+- **`/claude-protocol:init` спрашивает до запуска** — изнутри Claude Code установщик ничего спросить не может, поэтому команда сначала смотрит свои флаги и проект и одним окном спрашивает то, чего ещё не знает: язык (новый проект без `--lang`), трекер задач (beads или YouTrack, а для YouTrack — адрес сервера и код проекта) и общую память (раз на компьютер, с пояснением, что это и что значит каждый вариант). Потом запускает установщик с этими ответами в виде флагов и показывает полную команду, которую выполнила. После удачной установки предлагает изучить проект навыком `/claude-protocol:project-discovery` и при «да» запускает его.
+- **Установка из терминала спрашивает и язык** — `npx claude-protocol init` без `--lang` в новом проекте сначала спрашивает английский или русский, а следующие вопросы — о трекере и общей памяти — задаёт уже на этом языке, с коротким пояснением к каждому варианту. Вопрос об общей памяти теперь объясняет два уровня памяти и каждый вариант.
+- **Правильное имя навыка после установки плагином** — «Next steps» в конце `/claude-protocol:init` называют `/claude-protocol:project-discovery` — так навык зовётся у плагина, — а не `/project-discovery`.
+- **README** — команды установки показывают шаг project-discovery и флаги для языка, YouTrack и общей памяти.
 
 ### v3.13.0 (2026-12-01)
 
@@ -469,7 +484,7 @@ AGENTS.md                   # Указатель на CLAUDE.md для Codex, Cu
 
 ### Исследование проекта
 
-После установки выполните `/project-discovery` в Claude Code. Команда сканирует кодовую базу и записывает `.claude/rules/project-conventions.md`:
+После установки выполните `/project-discovery` в Claude Code (у плагина — `/claude-protocol:project-discovery`; `/claude-protocol:init` сам предложит его запустить). Команда сканирует кодовую базу и записывает `.claude/rules/project-conventions.md`:
 
 - Обнаруженные технологии и фреймворки
 - Конвенции именования и паттерны
@@ -521,7 +536,21 @@ PATH этой оболочки — откройте новый терминал 
 /plugin marketplace add weselow/claude-protocol
 /plugin install claude-protocol@claude-protocol
 /claude-protocol:init
+/claude-protocol:project-discovery
 ```
+
+`/claude-protocol:init` без флагов до установки спрашивает то, чего не нашёл
+в проекте: язык, трекер задач (для YouTrack — ещё адрес и код проекта) и общую
+память (раз на компьютер). Потом показывает полную команду, которую выполнил.
+Те же ответы флагами:
+
+```
+/claude-protocol:init --lang ru --tracker youtrack --youtrack-url https://youtrack.example.com --youtrack-project ABC --shared-memory new
+```
+
+После установки команда предложит запустить `/claude-protocol:project-discovery`
+— навык изучит код и запишет правила проекта; можно ответить «потом» и
+запустить его когда угодно.
 
 Область установки выбирается при установке: **своя** — во всех проектах,
 **проектная** — общая для всех участников репозитория через
