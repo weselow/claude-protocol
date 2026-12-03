@@ -3048,17 +3048,41 @@ def _report_handover(report: dict, dry_run: bool) -> None:
     print("  (copies of everything removed are in .claude/.upgrades/)")
 
 
-def _ask_tracker() -> dict | None:
+_TRACKER_QUESTION = {
+    "en": ("Task tracker for this project — where Claude keeps the tasks, their\n"
+           "status and the notes on them:\n"
+           "  1. beads — the tasks live in the repository itself (the bd program;\n"
+           "     if it is missing, you are offered to install it). Nothing else needed.\n"
+           "  2. YouTrack — the tasks live in your YouTrack, Claude reaches it\n"
+           "     through its MCP server. Needs its address, a project id and the\n"
+           "     YOUTRACK_TOKEN environment variable.",
+           "  Choose 1-2 (Enter: beads): ",
+           "  YouTrack url (https://...): ",
+           "  YouTrack project id (e.g. DEMO): "),
+    "ru": ("Трекер задач для этого проекта — где Claude ведёт задачи, их статус\n"
+           "и заметки к ним:\n"
+           "  1. beads — задачи хранятся в самом репозитории (программа bd; если\n"
+           "     её нет, предложим установить). Больше ничего не нужно.\n"
+           "  2. YouTrack — задачи в вашем YouTrack, Claude работает с ним через\n"
+           "     его MCP-сервер. Нужны адрес, код проекта и переменная окружения\n"
+           "     YOUTRACK_TOKEN.",
+           "  Выберите 1-2 (Enter: beads): ",
+           "  Адрес YouTrack (https://...): ",
+           "  Код проекта в YouTrack (например, DEMO): "),
+}
+
+
+def _ask_tracker(lang: str = "en") -> dict | None:
     """The question, for a person at a terminal. None: no answer."""
-    print("\nTask tracker for this project:")
-    print("  1. beads (bd, tasks in the repository)")
-    print("  2. YouTrack (through its MCP server)")
+    question, choose, url, project = _TRACKER_QUESTION.get(
+        lang, _TRACKER_QUESTION["en"])
+    print(f"\n{question}")
     try:
-        if input("  Choose 1-2 (Enter: beads): ").strip() != "2":
+        if input(choose).strip() != "2":
             return {"tracker": "beads"}
         return {"tracker": "youtrack",
-                "url": input("  YouTrack url (https://...): ").strip(),
-                "project": input("  YouTrack project id (e.g. DEMO): ").strip()}
+                "url": input(url).strip(),
+                "project": input(project).strip()}
     except (EOFError, OSError):
         return None
 
@@ -3109,7 +3133,7 @@ def _choose_tracker(project_dir: Path, flag: dict | None, ask: bool,
         elif found and not (ask and _replace_found_tracker(found[0], lang)):
             choice["tracker"] = found[0]
         elif ask:
-            choice = {**(_ask_tracker() or {}), **choice}
+            choice = {**(_ask_tracker(lang) or {}), **choice}
     name = choice.get("tracker") or DEFAULT_TRACKER
     if name not in TRACKERS:
         print(f"\nERROR: {where} names the tracker '{name}', which this "
@@ -3314,11 +3338,14 @@ def bootstrap_project(
         tracker.health_check(project_dir)
 
     first, dispatch = tracker.next_steps
+    # Installed by the plugin, the skill carries the plugin's name.
+    discovery = ("/claude-protocol:project-discovery" if project_only
+                 else "/project-discovery")
     print(f"""
 Next steps:
 
 1. Restart Claude Code to load hooks and agents
-2. Run /project-discovery to extract project conventions
+2. Run {discovery} to extract project conventions
 3. {first}
 4. {dispatch}
 """)
@@ -3584,19 +3611,58 @@ def update_user_claude_md(block: str, dry_run: bool) -> bool:
     return True
 
 
-def _ask_shared_memory() -> tuple | None:
+_SHARED_MEMORY_QUESTION = {
+    "en": ("Shared memory. Claude Code's memory has two levels.\n"
+           "Project memory (.memory/) holds only what this project needs. Shared memory\n"
+           "(~/.claude/shared-memory) holds what helps in any project: your\n"
+           "preferences and corrections, shared servers and services, lessons\n"
+           "about tools. Claude decides where to write by the rule in\n"
+           "~/.claude/CLAUDE.md and reads the shared memory at the start of every\n"
+           "session in every project. Asked once per machine.\n"
+           "  1. Connect an existing repository — you already have shared memory\n"
+           "     (from another computer, say). It is cloned here; Claude pushes new\n"
+           "     entries to the repository, so every computer has the same memory.\n"
+           f"  2. Create a new private repository <your login>/{SHARED_MEMORY_REPO} —\n"
+           "     your first computer; needs gh signed in to GitHub. The memory lives\n"
+           "     in the repository; connect it on another computer with option 1.\n"
+           "  3. A local folder only, no git — the memory stays on this computer,\n"
+           "     with no copy and no sync. It can be made a repository later.\n"
+           "  4. Not now — Claude writes to project memory only; this is not asked\n"
+           "     again, --shared-memory brings it back.",
+           "  Choose 1-4 (Enter: ask next time): ",
+           "  Repository url: "),
+    "ru": ("Общая память. У памяти Claude Code два уровня.\n"
+           "Память проекта (.memory/) — только то, что нужно этому проекту. Общая память\n"
+           "(~/.claude/shared-memory) — то, что пригодится в любом проекте: ваши\n"
+           "предпочтения и поправки, общие серверы и сервисы, уроки по\n"
+           "инструментам. Куда писать, Claude решает сам по правилу в\n"
+           "~/.claude/CLAUDE.md; общую память он читает в начале каждой сессии\n"
+           "в любом проекте. Вопрос задаётся один раз на компьютер.\n"
+           "  1. Подключить существующий репозиторий — у вас уже есть общая память\n"
+           "     (например, с другого компьютера). Её склонируют сюда; новые записи\n"
+           "     Claude будет отправлять в репозиторий, на всех компьютерах память одна.\n"
+           f"  2. Создать новый закрытый репозиторий <логин>/{SHARED_MEMORY_REPO} —\n"
+           "     первый компьютер; нужен gh со входом в GitHub. Память хранится\n"
+           "     в репозитории, её можно подключить на другом компьютере вариантом 1.\n"
+           "  3. Только локальная папка, без git — память остаётся на этом\n"
+           "     компьютере, без копии и синхронизации. Позже её можно превратить\n"
+           "     в репозиторий.\n"
+           "  4. Не сейчас — Claude пишет только в память проекта; вопрос больше\n"
+           "     не задаётся, вернуть можно флагом --shared-memory.",
+           "  Выберите 1-4 (Enter: спросить в следующий раз): ",
+           "  Адрес репозитория: "),
+}
+
+
+def _ask_shared_memory(lang: str = "en") -> tuple | None:
     """The question, for a person at a terminal. (choice, url) or None."""
-    print("\nShared memory: one place, for every project on this machine, for what")
-    print("helps in more than one of them — your preferences, shared infrastructure,")
-    print("lessons about tools. Asked once per machine.")
-    print("  1. Connect an existing repository (git clone)")
-    print(f"  2. Create a new private repository <your login>/{SHARED_MEMORY_REPO} (gh)")
-    print("  3. A local folder only, no git")
-    print("  4. Not now — and do not ask again")
+    question, choose, url_prompt = _SHARED_MEMORY_QUESTION.get(
+        lang, _SHARED_MEMORY_QUESTION["en"])
+    print(f"\n{question}")
     try:
-        answer = input("  Choose 1-4 (Enter: ask next time): ").strip()
+        answer = input(choose).strip()
         if answer == "1":
-            url = input("  Repository url: ").strip()
+            url = input(url_prompt).strip()
             return ("existing", url) if url else None
     except (EOFError, OSError):
         return None
@@ -3638,6 +3704,28 @@ def _refresh_shared_memory(state: dict, lang: str, dry_run: bool) -> int:
     return 0 if update_user_claude_md(block, dry_run) else 1
 
 
+def _ask_language() -> str:
+    """The first question of a first install: the language of everything
+    after it. Enter, or no answer, is English."""
+    print("\nLanguage of the rules, CLAUDE.md and the questions below /")
+    print("Язык правил, CLAUDE.md и следующих вопросов:")
+    print("  1. English")
+    print("  2. Русский")
+    try:
+        answer = input("  Choose 1-2 / Выберите 1-2 (Enter: English): ").strip()
+    except (EOFError, OSError):
+        return "en"
+    return "ru" if answer == "2" else "en"
+
+
+def _first_install_lang(project_dir: Path) -> str | None:
+    """The language asked for, or None: not a first install, or nobody to ask.
+    A project already installed keeps its language (the manifest)."""
+    if _has_existing_install(project_dir) or not _stdin_is_a_person():
+        return None
+    return _ask_language()
+
+
 def setup_shared_memory(flag, *, lang=None, default_lang=None,
                         interactive: bool, dry_run: bool) -> int:
     """The shared-memory step of init and upgrade. 0, or 1 when it failed.
@@ -3658,7 +3746,7 @@ def setup_shared_memory(flag, *, lang=None, default_lang=None,
     if state.get("choice") == "never":
         print("  - not set up (you chose not now)")
         return 0
-    answer = _ask_shared_memory() if interactive and not dry_run else None
+    answer = _ask_shared_memory(lang) if interactive and not dry_run else None
     if answer is None:
         print(f"  {SHARED_MEMORY_HINT}")
         return 0
@@ -3710,9 +3798,10 @@ def main():
         sys.exit(rc)
 
     project_dir = Path(args.project_dir).resolve()
+    asked_lang = None if args.lang else _first_install_lang(project_dir)
     rc = bootstrap_project(
         project_dir=project_dir, project_name=args.project_name,
-        with_rules=args.with_rules, lang=args.lang, force=args.force,
+        with_rules=args.with_rules, lang=args.lang or asked_lang, force=args.force,
         upgrade=args.upgrade, dry_run=args.dry_run, keep_mine=args.keep_mine,
         install_bd=args.install_bd, project_only=args.project_only,
         agents_md=args.agents_md,
@@ -3722,7 +3811,7 @@ def main():
     if rc == 0:
         rc = setup_shared_memory(
             shared_flag, lang=args.lang,
-            default_lang=load_manifest(project_dir).get("lang"),
+            default_lang=asked_lang or load_manifest(project_dir).get("lang"),
             interactive=_stdin_is_a_person(), dry_run=args.dry_run)
     sys.exit(rc)
 
