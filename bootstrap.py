@@ -1106,7 +1106,7 @@ def cleanup_obsolete(project_dir: Path, manifest: dict, dry_run: bool) -> dict:
 # ============================================================================
 
 def install_beads(project_dir: Path, dry_run: bool = False,
-                  install_bd: bool = False) -> bool:
+                  install_bd: bool = False, lang: str = "en") -> bool:
     """Make sure a usable beads CLI is here, then initialize .beads/."""
     print("\n[1/6] Installing beads...")
 
@@ -1116,7 +1116,7 @@ def install_beads(project_dir: Path, dry_run: bool = False,
 
     if shutil.which("bd"):
         print("  - beads CLI already installed")
-    elif not _obtain_bd(install_bd):
+    elif not _obtain_bd(install_bd, lang):
         return False
 
     warn_if_bd_outdated()
@@ -1156,33 +1156,51 @@ def _print_bd_install_help() -> None:
     print(f"    docs: {BD_DOCS_URL}")
 
 
-def _ask_to_install_bd(method: str, cmd: list) -> bool:
+_INSTALL_BD_TEXT = {
+    "en": {"missing": "  - beads CLI (bd) not found, and this project needs it.",
+           "how": "    We would install it with {method}: {cmd}",
+           "nobody": "    Nobody is here to answer, so nothing is installed.\n"
+                     "    Re-run with --install-beads to allow it without asking.",
+           "ask": "    Install it now? [y/N]: ",
+           "no_answer": "\n    (no answer - nothing installed)",
+           "invalid": "    '{answer}' is not one of y, n"},
+    "ru": {"missing": "  - Программа beads (bd) не найдена, а этому проекту она нужна.",
+           "how": "    Установим её через {method}: {cmd}",
+           "nobody": "    Ответить некому, поэтому ничего не устанавливаем.\n"
+                     "    Запустите снова с --install-beads, чтобы установить без вопроса.",
+           "ask": "    Установить сейчас? [y/N]: ",
+           "no_answer": "\n    (ответа нет — ничего не установлено)",
+           "invalid": "    '{answer}' — не y и не n"},
+}
+
+
+def _ask_to_install_bd(method: str, cmd: list, lang: str = "en") -> bool:
     """A global program on someone's machine is their decision, not ours.
 
     Nobody is there during a batch upgrade, in CI, or when an agent drives the
     CLI. Those runs install nothing; --install-beads is how to say yes ahead of
     time.
     """
-    print("  - beads CLI (bd) not found, and this project needs it.")
-    print(f"    We would install it with {method}: {' '.join(cmd)}")
+    text = _INSTALL_BD_TEXT.get(lang, _INSTALL_BD_TEXT["en"])
+    print(text["missing"])
+    print(text["how"].format(method=method, cmd=' '.join(cmd)))
     if not _stdin_is_a_person():
-        print("    Nobody is here to answer, so nothing is installed.")
-        print("    Re-run with --install-beads to allow it without asking.")
+        print(text["nobody"])
         return False
     while True:
         try:
-            answer = input("    Install it now? [y/N]: ").strip().lower()
+            answer = input(text["ask"]).strip().lower()
         except (EOFError, KeyboardInterrupt):
-            print("\n    (no answer - nothing installed)")
+            print(text["no_answer"])
             return False
-        if answer in ("", "n", "no"):
+        if answer in ("", "n", "no", "н", "нет"):
             return False
-        if answer in ("y", "yes"):
+        if answer in ("y", "yes", "д", "да"):
             return True
-        print(f"    '{answer}' is not one of y, n")
+        print(text["invalid"].format(answer=answer))
 
 
-def _obtain_bd(install_bd: bool) -> bool:
+def _obtain_bd(install_bd: bool, lang: str = "en") -> bool:
     """Install bd with consent. True only when bd is callable afterwards."""
     candidates = _available_bd_installers()
     if not candidates:
@@ -1190,7 +1208,7 @@ def _obtain_bd(install_bd: bool) -> bool:
         _print_bd_install_help()
         return False
 
-    if not install_bd and not _ask_to_install_bd(*candidates[0]):
+    if not install_bd and not _ask_to_install_bd(*candidates[0], lang):
         _print_bd_install_help()
         return False
 
@@ -1437,8 +1455,9 @@ class BeadsTracker:
     # An install from before .claude/protocol.json with this folder chose beads.
     data_dir = ".beads"
 
-    def prepare(self, project_dir: Path, dry_run: bool, install_bd: bool) -> bool:
-        return install_beads(project_dir, dry_run, install_bd)
+    def prepare(self, project_dir: Path, dry_run: bool, install_bd: bool,
+                lang: str = "en") -> bool:
+        return install_beads(project_dir, dry_run, install_bd, lang)
 
     def import_memory(self, project_dir: Path, dry_run: bool,
                       index_may_grow: bool) -> None:
@@ -1507,7 +1526,8 @@ class YoutrackTracker:
     def render(self, text: str) -> str:
         return text.replace("{YOUTRACK_PROJECT}", self.project)
 
-    def prepare(self, project_dir: Path, dry_run: bool, install_bd: bool) -> bool:
+    def prepare(self, project_dir: Path, dry_run: bool, install_bd: bool,
+                lang: str = "en") -> bool:
         print(f"\n[1/6] YouTrack: project {self.project} at {self.url}")
         check_youtrack_access(project_dir, self.url)
         return True
@@ -3048,6 +3068,12 @@ def _report_handover(report: dict, dry_run: bool) -> None:
     print("  (copies of everything removed are in .claude/.upgrades/)")
 
 
+_EDITED_FILES_NOTE = {
+    "en": "Files you edited will be shown one by one — you decide each.",
+    "ru": "Файлы, которые вы меняли, покажем по одному — решение по каждому за вами.",
+}
+
+
 _TRACKER_QUESTION = {
     "en": ("Task tracker for this project — where Claude keeps the tasks, their\n"
            "status and the notes on them:\n"
@@ -3229,7 +3255,7 @@ def bootstrap_project(
                 else ConflictPrompt.KEEP if keep_mine or dry_run else None),
     )
     if prompt.will_ask:
-        print("\nFiles you edited will be shown one by one — you decide each.")
+        print("\n" + _EDITED_FILES_NOTE.get(lang, _EDITED_FILES_NOTE["en"]))
 
     installer = Installer(project_dir, manifest, force=force, prompt=prompt,
                           dry_run=dry_run)
@@ -3240,7 +3266,7 @@ def bootstrap_project(
     if chosen is None:
         return 1
     tracker, previous = chosen
-    if not tracker.prepare(project_dir, dry_run, install_bd):
+    if not tracker.prepare(project_dir, dry_run, install_bd, lang):
         return 1
 
     # Both routes wire the same hooks, and Claude Code merges hooks from every
@@ -3720,7 +3746,8 @@ def _ask_language() -> str:
 
 def _first_install_lang(project_dir: Path) -> str | None:
     """The language asked for, or None: not a first install, or nobody to ask.
-    A project already installed keeps its language (the manifest)."""
+    A project already installed keeps its language (the manifest). Asked on
+    --dry-run too, on purpose: the trial run shows the language it would use."""
     if _has_existing_install(project_dir) or not _stdin_is_a_person():
         return None
     return _ask_language()

@@ -2291,6 +2291,16 @@ class TestPromptWiring:
     def test_asks_on_a_terminal(self, tmp_path, monkeypatch):
         assert self._run(tmp_path, monkeypatch, []) is True
 
+    @pytest.mark.parametrize("lang, words", [
+        ("en", "Files you edited will be shown one by one"),
+        ("ru", "Файлы, которые вы меняли, покажем по одному"),
+    ])
+    def test_the_note_follows_the_language(self, tmp_path, monkeypatch, capsys,
+                                           lang, words):
+        """Printed right before the tracker question, so in its language."""
+        self._run(tmp_path, monkeypatch, ["--lang", lang])
+        assert words in capsys.readouterr().out
+
     def test_silent_without_a_terminal(self, tmp_path, monkeypatch):
         """Batch upgrades, CI and agent-driven runs must not block on input."""
         assert self._run(tmp_path, monkeypatch, [], isatty=False) is False
@@ -5889,13 +5899,13 @@ class TestTrackerRegistry:
     def test_the_run_prepares_the_tracker_through_the_registry(self, tmp_path, monkeypatch):
         calls = []
         monkeypatch.setattr(bootstrap, "install_beads",
-                            lambda pd, dry_run, install_bd: calls.append((pd, dry_run, install_bd)) or False)
+                            lambda pd, dry_run, install_bd, lang: calls.append((pd, dry_run, install_bd, lang)) or False)
         code = bootstrap.bootstrap_project(
             project_dir=tmp_path, project_name="Demo", with_rules=False,
             lang="en", force=False, upgrade=False, dry_run=False, install_bd=True,
         )
         assert code == 1
-        assert calls == [(tmp_path, False, True)]
+        assert calls == [(tmp_path, False, True, "en")]
 
     def test_the_rule_is_installed_where_it_always_was(self, tmp_path):
         installer = _installer(tmp_path)
@@ -6398,6 +6408,34 @@ class TestQuestionsExplainThemselves:
         out = capsys.readouterr().out
         assert all(w in out for w in words)
         assert "1-2" in asked[0]
+
+    @pytest.mark.parametrize("lang, words, prompt", [
+        ("en", ["beads CLI (bd) not found", "We would install it with"], "Install it now? [y/N]"),
+        ("ru", ["Программа beads (bd) не найдена", "Установим её через"], "Установить сейчас? [y/N]"),
+    ])
+    def test_install_bd(self, monkeypatch, capsys, lang, words, prompt):
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
+        asked = _answers(monkeypatch, "")
+        assert bootstrap._ask_to_install_bd("npm", ["npm", "i", "-g", "x"], lang) is False
+        out = capsys.readouterr().out
+        assert all(w in out for w in words)
+        assert prompt in asked[0]
+
+    def test_install_bd_takes_a_russian_yes(self, monkeypatch):
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
+        _answers(monkeypatch, "да")
+        assert bootstrap._ask_to_install_bd("npm", ["npm"], "ru") is True
+
+    def test_install_bd_nobody_here_in_russian(self, monkeypatch, capsys):
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: False)
+        assert bootstrap._ask_to_install_bd("npm", ["npm"], "ru") is False
+        out = capsys.readouterr().out
+        assert "--install-beads" in out and "ничего не устанавливаем" in out
+
+    def test_install_beads_passes_the_language_down(self, tmp_path, monkeypatch, capsys):
+        _Machine().install(monkeypatch, someone_is_here=False)
+        assert bootstrap.install_beads(tmp_path, lang="ru") is False
+        assert "Программа beads (bd) не найдена" in capsys.readouterr().out
 
     def test_tracker_youtrack_prompts_follow_the_language(self, monkeypatch):
         asked = _answers(monkeypatch, "2", "https://yt.example", "DEMO")
