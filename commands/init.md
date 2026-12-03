@@ -1,6 +1,6 @@
 ---
 description: Install the project half of Claude Protocol (beads, rules, CLAUDE.md) and hand the hooks, agents and skills over to this plugin
-argument-hint: "[--lang ru] [--no-rules] [--tracker beads|youtrack --youtrack-url <url> --youtrack-project <id>] [--install-beads] [--shared-memory new|local|never|existing <url>]"
+argument-hint: "[--lang ru] [--tracker beads|youtrack --youtrack-url <url> --youtrack-project <id>] [--install-beads] [--shared-memory new|local|never|existing <url>]"
 ---
 
 Install Claude Protocol into the current project.
