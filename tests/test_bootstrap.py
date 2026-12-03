@@ -2291,6 +2291,16 @@ class TestPromptWiring:
     def test_asks_on_a_terminal(self, tmp_path, monkeypatch):
         assert self._run(tmp_path, monkeypatch, []) is True
 
+    @pytest.mark.parametrize("lang, words", [
+        ("en", "Files you edited will be shown one by one"),
+        ("ru", "Файлы, которые вы меняли, покажем по одному"),
+    ])
+    def test_the_note_follows_the_language(self, tmp_path, monkeypatch, capsys,
+                                           lang, words):
+        """Printed right before the tracker question, so in its language."""
+        self._run(tmp_path, monkeypatch, ["--lang", lang])
+        assert words in capsys.readouterr().out
+
     def test_silent_without_a_terminal(self, tmp_path, monkeypatch):
         """Batch upgrades, CI and agent-driven runs must not block on input."""
         assert self._run(tmp_path, monkeypatch, [], isatty=False) is False
@@ -5889,13 +5899,13 @@ class TestTrackerRegistry:
     def test_the_run_prepares_the_tracker_through_the_registry(self, tmp_path, monkeypatch):
         calls = []
         monkeypatch.setattr(bootstrap, "install_beads",
-                            lambda pd, dry_run, install_bd: calls.append((pd, dry_run, install_bd)) or False)
+                            lambda pd, dry_run, install_bd, lang: calls.append((pd, dry_run, install_bd, lang)) or False)
         code = bootstrap.bootstrap_project(
             project_dir=tmp_path, project_name="Demo", with_rules=False,
             lang="en", force=False, upgrade=False, dry_run=False, install_bd=True,
         )
         assert code == 1
-        assert calls == [(tmp_path, False, True)]
+        assert calls == [(tmp_path, False, True, "en")]
 
     def test_the_rule_is_installed_where_it_always_was(self, tmp_path):
         installer = _installer(tmp_path)
@@ -6324,3 +6334,151 @@ class TestTrackerChoice:
         out = capsys.readouterr().out
         assert "$env:YOUTRACK_TOKEN" in out
         assert "Bootstrapping beads" not in out
+
+
+
+# The questions of a first install at a terminal: language first, then the
+# tracker and shared memory in that language.
+
+def _first_install(tmp_path, monkeypatch, argv=(), answers=(), person=True):
+    """main() on an empty project; (prompts asked, lang installed, lang for shared memory)."""
+    queue, asked, seen = list(answers), [], {}
+
+    def fake_input(prompt=""):
+        asked.append(prompt)
+        return queue.pop(0) if queue else ""
+
+    def record_lang(with_rules, lang, installer, **kwargs):
+        seen.setdefault("lang", lang)
+
+    _stub_heavy_steps(monkeypatch)
+    monkeypatch.setattr(bootstrap, "copy_rules_and_skills", record_lang)
+    monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: person)
+    monkeypatch.setattr("builtins.input", fake_input if person else _explode)
+    monkeypatch.setattr(bootstrap, "setup_shared_memory",
+                        lambda flag, **kw: seen.setdefault("shared", kw) and 0)
+    monkeypatch.setattr(sys, "argv", ["bootstrap.py", "--project-dir", str(tmp_path),
+                                      *argv])
+    with pytest.raises(SystemExit) as exc:
+        bootstrap.main()
+    assert exc.value.code == 0
+    return asked, seen.get("lang"), seen["shared"]["default_lang"]
+
+
+class TestLanguageQuestion:
+    def test_asked_first_and_the_answer_is_installed(self, tmp_path, monkeypatch, capsys):
+        asked, lang, shared = _first_install(tmp_path, monkeypatch, answers=["2"])
+        assert "1-2" in asked[0] and "English" in asked[0]
+        assert lang == "ru" and shared == "ru"
+        assert load_manifest(tmp_path)["lang"] == "ru"
+        out = capsys.readouterr().out
+        assert "Трекер задач" in out
+        assert out.index("Русский") < out.index("Трекер задач")
+
+    def test_enter_means_english(self, tmp_path, monkeypatch, capsys):
+        asked, lang, _ = _first_install(tmp_path, monkeypatch, answers=[""])
+        assert lang == "en"
+        assert "Task tracker" in capsys.readouterr().out
+
+    def test_nobody_to_ask_means_english(self, tmp_path, monkeypatch):
+        _, lang, _ = _first_install(tmp_path, monkeypatch, person=False)
+        assert lang == "en"
+
+    def test_the_flag_is_the_answer(self, tmp_path, monkeypatch):
+        asked, lang, _ = _first_install(tmp_path, monkeypatch, argv=["--lang", "ru"],
+                                        answers=[""])
+        assert lang == "ru"
+        assert not any("English" in p for p in asked)
+
+    def test_not_asked_on_a_second_install(self, tmp_path, monkeypatch):
+        save_manifest(tmp_path, {"version": "3.5.0", "files": {}})
+        asked, lang, _ = _first_install(tmp_path, monkeypatch, answers=[""] * 5)
+        assert lang == "en"
+        assert not any("English" in p for p in asked)
+
+
+class TestQuestionsExplainThemselves:
+    @pytest.mark.parametrize("lang, words", [
+        ("en", ["Task tracker", "beads", "in the repository", "YouTrack", "YOUTRACK_TOKEN"]),
+        ("ru", ["Трекер задач", "beads", "в самом репозитории", "YouTrack", "YOUTRACK_TOKEN"]),
+    ])
+    def test_tracker(self, monkeypatch, capsys, lang, words):
+        asked = _answers(monkeypatch, "")
+        assert bootstrap._ask_tracker(lang) == {"tracker": "beads"}
+        out = capsys.readouterr().out
+        assert all(w in out for w in words)
+        assert "1-2" in asked[0]
+
+    @pytest.mark.parametrize("lang, words, prompt", [
+        ("en", ["beads CLI (bd) not found", "We would install it with"], "Install it now? [y/N]"),
+        ("ru", ["Программа beads (bd) не найдена", "Установим её через"], "Установить сейчас? [y/N]"),
+    ])
+    def test_install_bd(self, monkeypatch, capsys, lang, words, prompt):
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
+        asked = _answers(monkeypatch, "")
+        assert bootstrap._ask_to_install_bd("npm", ["npm", "i", "-g", "x"], lang) is False
+        out = capsys.readouterr().out
+        assert all(w in out for w in words)
+        assert prompt in asked[0]
+
+    def test_install_bd_takes_a_russian_yes(self, monkeypatch):
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: True)
+        _answers(monkeypatch, "да")
+        assert bootstrap._ask_to_install_bd("npm", ["npm"], "ru") is True
+
+    def test_install_bd_nobody_here_in_russian(self, monkeypatch, capsys):
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: False)
+        assert bootstrap._ask_to_install_bd("npm", ["npm"], "ru") is False
+        out = capsys.readouterr().out
+        assert "--install-beads" in out and "ничего не устанавливаем" in out
+
+    def test_install_beads_passes_the_language_down(self, tmp_path, monkeypatch, capsys):
+        _Machine().install(monkeypatch, someone_is_here=False)
+        assert bootstrap.install_beads(tmp_path, lang="ru") is False
+        assert "Программа beads (bd) не найдена" in capsys.readouterr().out
+
+    def test_tracker_youtrack_prompts_follow_the_language(self, monkeypatch):
+        asked = _answers(monkeypatch, "2", "https://yt.example", "DEMO")
+        assert bootstrap._ask_tracker("ru") == {
+            "tracker": "youtrack", "url": "https://yt.example", "project": "DEMO"}
+        assert "Адрес YouTrack" in asked[1] and "DEMO" in asked[2]
+
+    @pytest.mark.parametrize("lang, words", [
+        ("en", ["Project memory (.memory/)", "~/.claude/CLAUDE.md",
+                "Asked once per machine", "Connect an existing repository",
+                f"<your login>/{bootstrap.SHARED_MEMORY_REPO}", "gh",
+                "no copy and no sync", "--shared-memory"]),
+        ("ru", ["Память проекта (.memory/)", "~/.claude/CLAUDE.md",
+                "один раз на компьютер", "Подключить существующий репозиторий",
+                f"<логин>/{bootstrap.SHARED_MEMORY_REPO}", "gh",
+                "без копии и синхронизации", "--shared-memory"]),
+    ])
+    def test_shared_memory(self, monkeypatch, capsys, lang, words):
+        asked = _answers(monkeypatch, "4")
+        assert bootstrap._ask_shared_memory(lang) == ("never", None)
+        out = capsys.readouterr().out
+        missing = [w for w in words if w not in out]
+        assert missing == []
+        assert "1-4" in asked[0]
+
+    def test_shared_memory_question_follows_the_language(self, config, monkeypatch, capsys):
+        _FakeTools(monkeypatch)
+        _answers(monkeypatch, "")
+        assert _setup(None, interactive=True, default_lang="ru") == 0
+        assert "Общая память" in capsys.readouterr().out
+
+
+class TestNextStepsNameTheSkill:
+    @pytest.mark.parametrize("project_only, name", [
+        (True, "Run /claude-protocol:project-discovery"),
+        (False, "Run /project-discovery"),
+    ])
+    def test_skill_name(self, tmp_path, monkeypatch, capsys, project_only, name):
+        monkeypatch.setattr("builtins.input", _explode)
+        monkeypatch.setattr(bootstrap, "_stdin_is_a_person", lambda: False)
+        _stub_heavy_steps(monkeypatch)
+        assert bootstrap.bootstrap_project(
+            project_dir=tmp_path, project_name="Demo", with_rules=False,
+            lang="en", force=False, upgrade=False, dry_run=False,
+            project_only=project_only) == 0
+        assert name in capsys.readouterr().out
